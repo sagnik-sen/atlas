@@ -1,0 +1,455 @@
+[
+  {
+    "kind": "declaration",
+    "entityId": "ts:service.ts:Guard",
+    "entityType": "function",
+    "name": "Guard",
+    "file": "service.ts",
+    "exported": true,
+    "structureId": "struct:sha256:7c40d47aa87a42cc",
+    "contentId": "content:sha256:cfed78356c226f28"
+  },
+  {
+    "kind": "contains",
+    "containerId": "module:service.ts",
+    "entityId": "ts:service.ts:Guard"
+  },
+  {
+    "kind": "declaration",
+    "entityId": "ts:service.ts:Service",
+    "entityType": "class",
+    "name": "Service",
+    "file": "service.ts",
+    "exported": true,
+    "structureId": "struct:sha256:26ce1158070b5ff6",
+    "contentId": "content:sha256:438e7dacdf303a5e"
+  },
+  {
+    "kind": "contains",
+    "containerId": "module:service.ts",
+    "entityId": "ts:service.ts:Service"
+  },
+  {
+    "kind": "declaration",
+    "entityId": "module:service.ts",
+    "entityType": "module",
+    "name": "service.ts",
+    "file": "service.ts",
+    "exported": true
+  },
+  {
+    "kind": "declaration",
+    "entityId": "ts:service.ts:Guard.GuardMixin",
+    "entityType": "class",
+    "name": "Guard.GuardMixin",
+    "file": "service.ts",
+    "exported": false,
+    "structureId": "struct:sha256:82e83c3b5368fe9c",
+    "contentId": "content:sha256:f72c3eeb11054e59"
+  },
+  {
+    "kind": "contains",
+    "containerId": "module:service.ts",
+    "entityId": "ts:service.ts:Guard.GuardMixin"
+  },
+  {
+    "kind": "extends",
+    "childId": "ts:service.ts:Guard.GuardMixin",
+    "parentName": "AuthGuard(strategy)"
+  },
+  {
+    "kind": "declaration",
+    "entityId": "ts:service.ts:Service.load",
+    "entityType": "method",
+    "name": "Service.load",
+    "file": "service.ts",
+    "exported": false,
+    "structureId": "struct:sha256:65cc2c8ab8830317",
+    "contentId": "content:sha256:827e28ed86c112d1"
+  },
+  {
+    "kind": "contains",
+    "containerId": "module:service.ts",
+    "entityId": "ts:service.ts:Service.load"
+  },
+  {
+    "kind": "declaration",
+    "entityId": "ts:service.ts:Service.total",
+    "entityType": "property",
+    "name": "Service.total",
+    "file": "service.ts",
+    "exported": false,
+    "structureId": "struct:sha256:968da3ed8cce9f09",
+    "contentId": "content:sha256:6d4b0936507d00fc"
+  },
+  {
+    "kind": "contains",
+    "containerId": "module:service.ts",
+    "entityId": "ts:service.ts:Service.total"
+  },
+  {
+    "kind": "declaration",
+    "entityId": "ts:service.ts:Guard.strategy",
+    "entityType": "parameter",
+    "name": "Guard.strategy",
+    "file": "service.ts",
+    "exported": false,
+    "structureId": "struct:sha256:43cdc8c260a46a2b",
+    "contentId": "content:sha256:f0c8056e1c4b0506"
+  },
+  {
+    "kind": "contains",
+    "containerId": "module:service.ts",
+    "entityId": "ts:service.ts:Guard.strategy"
+  },
+  {
+    "kind": "declaration",
+    "entityId": "ts:service.ts:Service.load.html",
+    "entityType": "parameter",
+    "name": "Service.load.html",
+    "file": "service.ts",
+    "exported": false,
+    "structureId": "struct:sha256:43cdc8c260a46a2b",
+    "contentId": "content:sha256:d78b3159a8998925"
+  },
+  {
+    "kind": "contains",
+    "containerId": "module:service.ts",
+    "entityId": "ts:service.ts:Service.load.html"
+  },
+  {
+    "kind": "declaration",
+    "entityId": "ts:service.ts:Service.load.thing",
+    "entityType": "parameter",
+    "name": "Service.load.thing",
+    "file": "service.ts",
+    "exported": false,
+    "structureId": "struct:sha256:225bfb4822d0bc5d",
+    "contentId": "content:sha256:d75f93f314c85698"
+  },
+  {
+    "kind": "contains",
+    "containerId": "module:service.ts",
+    "entityId": "ts:service.ts:Service.load.thing"
+  },
+  {
+    "kind": "declaration",
+    "entityId": "external:@nestjs/passport:AuthGuard",
+    "entityType": "external",
+    "name": "AuthGuard",
+    "file": "external:@nestjs/passport",
+    "exported": true
+  },
+  {
+    "kind": "calls",
+    "callerId": "ts:service.ts:Guard",
+    "calleeName": "AuthGuard",
+    "calleeId": "external:@nestjs/passport:AuthGuard",
+    "confidence": 0.9,
+    "reason": "resolved",
+    "callerKind": "function",
+    "file": "service.ts",
+    "line": 11
+  },
+  {
+    "kind": "declaration",
+    "entityId": "external:@nestjs/common:mixin",
+    "entityType": "external",
+    "name": "mixin",
+    "file": "external:@nestjs/common",
+    "exported": true
+  },
+  {
+    "kind": "calls",
+    "callerId": "ts:service.ts:Guard",
+    "calleeName": "mixin",
+    "calleeId": "external:@nestjs/common:mixin",
+    "confidence": 0.9,
+    "reason": "resolved",
+    "callerKind": "function",
+    "file": "service.ts",
+    "line": 12
+  },
+  {
+    "kind": "declaration",
+    "entityId": "external:@nestjs/common:Injectable",
+    "entityType": "external",
+    "name": "Injectable",
+    "file": "external:@nestjs/common",
+    "exported": true
+  },
+  {
+    "kind": "calls",
+    "callerId": "module:service.ts",
+    "calleeName": "Injectable",
+    "calleeId": "external:@nestjs/common:Injectable",
+    "confidence": 0.9,
+    "reason": "resolved",
+    "callerKind": "module",
+    "file": "service.ts",
+    "line": 15
+  },
+  {
+    "kind": "calls",
+    "callerId": "ts:service.ts:Service.load",
+    "calleeName": "cheerio.load",
+    "confidence": 0.3,
+    "reason": "unresolved",
+    "callerKind": "method",
+    "file": "service.ts",
+    "line": 21
+  },
+  {
+    "kind": "declaration",
+    "entityId": "external:big.js:default",
+    "entityType": "external",
+    "name": "default",
+    "file": "external:big.js",
+    "exported": true
+  },
+  {
+    "kind": "instantiates",
+    "callerId": "ts:service.ts:Service.total",
+    "className": "Big",
+    "classId": "external:big.js:default",
+    "confidence": 0.9,
+    "reason": "resolved",
+    "callerKind": "property",
+    "file": "service.ts",
+    "line": 17
+  },
+  {
+    "kind": "references",
+    "callerId": "ts:service.ts:Service.load",
+    "name": "mark",
+    "targetId": "ts:shared/thing.ts:mark",
+    "ctx": "value",
+    "confidence": 0.9,
+    "reason": "resolved",
+    "callerKind": "method",
+    "file": "service.ts",
+    "line": 19
+  },
+  {
+    "kind": "references",
+    "callerId": "ts:service.ts:Service.load",
+    "name": "Thing",
+    "targetId": "ts:shared/thing.ts:Thing",
+    "ctx": "type",
+    "confidence": 0.9,
+    "reason": "resolved",
+    "callerKind": "method",
+    "file": "service.ts",
+    "line": 20
+  },
+  {
+    "kind": "declaration",
+    "entityId": "external:cheerio:*",
+    "entityType": "external",
+    "name": "*",
+    "file": "external:cheerio",
+    "exported": true
+  },
+  {
+    "kind": "references",
+    "callerId": "ts:service.ts:Service.load",
+    "name": "cheerio",
+    "targetId": "external:cheerio:*",
+    "ctx": "value",
+    "confidence": 0.9,
+    "reason": "resolved",
+    "callerKind": "method",
+    "file": "service.ts",
+    "line": 21
+  },
+  {
+    "kind": "import",
+    "importerFile": "service.ts",
+    "exportedBy": "external:@nestjs/common",
+    "importedName": "Injectable",
+    "importType": "named"
+  },
+  {
+    "kind": "import",
+    "importerFile": "service.ts",
+    "exportedBy": "external:@nestjs/common",
+    "importedName": "mixin",
+    "importType": "named"
+  },
+  {
+    "kind": "import",
+    "importerFile": "service.ts",
+    "exportedBy": "external:@nestjs/passport",
+    "importedName": "AuthGuard",
+    "importType": "named"
+  },
+  {
+    "kind": "import",
+    "importerFile": "service.ts",
+    "exportedBy": "external:big.js",
+    "importedName": "Big",
+    "importType": "default"
+  },
+  {
+    "kind": "import",
+    "importerFile": "service.ts",
+    "exportedBy": "external:cheerio",
+    "importedName": "cheerio",
+    "importType": "namespace"
+  },
+  {
+    "kind": "import",
+    "importerFile": "service.ts",
+    "exportedBy": "shared/index.ts",
+    "importedName": "Thing",
+    "importType": "named"
+  },
+  {
+    "kind": "import",
+    "importerFile": "service.ts",
+    "exportedBy": "shared/index.ts",
+    "importedName": "mark",
+    "importType": "named"
+  },
+  {
+    "kind": "declaration",
+    "entityId": "ts:shared/thing.ts:Thing",
+    "entityType": "interface",
+    "name": "Thing",
+    "file": "shared/thing.ts",
+    "exported": true,
+    "structureId": "struct:sha256:f8f9d484ef22e4bf",
+    "contentId": "content:sha256:05371026ae6075ce"
+  },
+  {
+    "kind": "contains",
+    "containerId": "module:shared/thing.ts",
+    "entityId": "ts:shared/thing.ts:Thing"
+  },
+  {
+    "kind": "declaration",
+    "entityId": "ts:shared/thing.ts:mark",
+    "entityType": "function",
+    "name": "mark",
+    "file": "shared/thing.ts",
+    "exported": true,
+    "structureId": "struct:sha256:2224f29692a2f175",
+    "contentId": "content:sha256:5f2fe7467de578bc"
+  },
+  {
+    "kind": "contains",
+    "containerId": "module:shared/thing.ts",
+    "entityId": "ts:shared/thing.ts:mark"
+  },
+  {
+    "kind": "declaration",
+    "entityId": "module:shared/index.ts",
+    "entityType": "module",
+    "name": "shared/index.ts",
+    "file": "shared/index.ts",
+    "exported": true
+  },
+  {
+    "kind": "references",
+    "callerId": "module:shared/index.ts",
+    "name": "Thing",
+    "targetId": "ts:shared/thing.ts:Thing",
+    "ctx": "export",
+    "confidence": 0.9,
+    "reason": "resolved",
+    "callerKind": "module",
+    "file": "shared/index.ts",
+    "line": 5
+  },
+  {
+    "kind": "references",
+    "callerId": "module:shared/index.ts",
+    "name": "mark",
+    "targetId": "ts:shared/thing.ts:mark",
+    "ctx": "export",
+    "confidence": 0.9,
+    "reason": "resolved",
+    "callerKind": "module",
+    "file": "shared/index.ts",
+    "line": 5
+  },
+  {
+    "kind": "import",
+    "importerFile": "shared/index.ts",
+    "exportedBy": "shared/thing.ts",
+    "importedName": "Thing",
+    "importType": "type-named"
+  },
+  {
+    "kind": "import",
+    "importerFile": "shared/index.ts",
+    "exportedBy": "shared/thing.ts",
+    "importedName": "mark",
+    "importType": "named"
+  },
+  {
+    "kind": "reexport",
+    "barrel": "shared/index.ts",
+    "source": "shared/thing.ts",
+    "reexportedName": "Thing"
+  },
+  {
+    "kind": "reexport",
+    "barrel": "shared/index.ts",
+    "source": "shared/thing.ts",
+    "reexportedName": "mark"
+  },
+  {
+    "kind": "declaration",
+    "entityId": "module:shared/thing.ts",
+    "entityType": "module",
+    "name": "shared/thing.ts",
+    "file": "shared/thing.ts",
+    "exported": true
+  },
+  {
+    "kind": "declaration",
+    "entityId": "ts:shared/thing.ts:Thing.id",
+    "entityType": "type-property",
+    "name": "Thing.id",
+    "file": "shared/thing.ts",
+    "exported": false,
+    "structureId": "struct:sha256:d1c834a7205b6c3d",
+    "contentId": "content:sha256:e98fe8e63fd24fc7"
+  },
+  {
+    "kind": "contains",
+    "containerId": "module:shared/thing.ts",
+    "entityId": "ts:shared/thing.ts:Thing.id"
+  },
+  {
+    "kind": "declaration",
+    "entityId": "ts:shared/thing.ts:mark.target",
+    "entityType": "parameter",
+    "name": "mark.target",
+    "file": "shared/thing.ts",
+    "exported": false,
+    "structureId": "struct:sha256:d092dbdf56e47b9b",
+    "contentId": "content:sha256:9c981e5a98057834"
+  },
+  {
+    "kind": "contains",
+    "containerId": "module:shared/thing.ts",
+    "entityId": "ts:shared/thing.ts:mark.target"
+  },
+  {
+    "kind": "declaration",
+    "entityId": "ts:shared/thing.ts:mark.key",
+    "entityType": "parameter",
+    "name": "mark.key",
+    "file": "shared/thing.ts",
+    "exported": false,
+    "structureId": "struct:sha256:43cdc8c260a46a2b",
+    "contentId": "content:sha256:b97e9bce447c8ba1"
+  },
+  {
+    "kind": "contains",
+    "containerId": "module:shared/thing.ts",
+    "entityId": "ts:shared/thing.ts:mark.key"
+  }
+]

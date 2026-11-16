@@ -1,0 +1,69 @@
+
+==========================================================================
+Q1. If I change this function's signature, what breaks?
+==========================================================================
+  _parse (v4/core/parse.ts)
+    14 transitive callers across 5 modules
+  ZodType._parse (v3/types.ts)
+    38 transitive callers across 7 modules
+  installLazyProps (v4/core/util.ts)
+    0 transitive callers across 0 modules
+
+  ANSWERED — transitive closure over calls + instantiations, both endpoints closed by the identity invariant
+
+==========================================================================
+Q2. What are the real module boundaries, and which modules are load-bearing?
+==========================================================================
+  v4/core/util.ts                    imported by 73 modules
+  v4/core/errors.ts                  imported by 68 modules
+  v4/core/checks.ts                  imported by 64 modules
+  v4/core/index.ts                   imported by 15 modules
+  v4/core/schemas.ts                 imported by 13 modules
+  barrels: 20, of which pure re-export hubs: 11
+
+  ANSWERED — import fan-in plus re-export structure; needs no call graph
+
+==========================================================================
+Q3. What implements this interface?
+==========================================================================
+  ZodType (v3/types.ts): 36 transitive subtypes
+  $ZodType (v4/core/schemas.ts): 241 transitive subtypes
+
+  ANSWERED — heritage parents resolve to entity ids (667/667); before this they were text names and could not be traversed
+
+==========================================================================
+Q4. Which imports are dead weight?
+==========================================================================
+  1 of 192 value imports have no call, instantiation or reference evidence
+    v3/benchmarks/primitives.ts -> v3/tests/Mocker.ts [Mocker]
+
+  ANSWERED — needs calls + instantiations + references together; any one alone produced a 100% false-positive rate at some point in this project's history
+
+==========================================================================
+Q5. What happens when a user calls z.string().parse(x)?
+==========================================================================
+  declared public method: yes
+  declared implementation: yes
+  any static fact linking them: NO
+  transitive callers of the classic entry point: 1
+  runtime: 6 traced call sites of the public method entered ts:v4/classic/schemas.ts:_zodTypeParseProps.@objectliteral[return]0.parse.fn
+  runtime: entities reached from there: 120
+
+  ANSWERED — from runtime facts only, and only for what the traced workload executes. The method is installed at runtime: installLazyProps -> for (const key in built) defineCached(...) -> dispatch through the mutable field _zod.run. No syntactic construct names `parse` on that path, so no static fact can link declaration to implementation (thesis §5.1). This is not a defect in the extractor.
+
+==========================================================================
+Q6. Which call edges look trustworthy but lead nowhere?
+==========================================================================
+  946 of 5208 resolved call edges terminate at a non-executable entity
+  by target type: {"parameter":41,"type-property":41,"type-method":615,"interface":249}
+  of those, 946 carry confidence >= 0.8
+    v3/types.ts:339  message -> ts:v3/types.ts:ZodType.refine.message
+    v3/types.ts:345  check -> ts:v3/types.ts:ZodType.refine.check
+    v3/types.ts:347  ctx.addIssue -> ts:v3/types.ts:RefinementCtx.addIssue
+
+  ANSWERED — but as a loose upper bound and a diagnostic only: Atlas can find these and cannot re-resolve them. Confidence does not encode usefulness — a resolved edge is only ever 0.8 or 0.9
+
+==========================================================================
+Answered 6 of 6. Q5 needs runtime facts and holds for the traced workload only; Q6 is a diagnostic, not a capability.
+==========================================================================
+

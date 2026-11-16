@@ -38,7 +38,15 @@ const SCRATCH = process.env.ATLAS_SCRATCH ?? path.resolve(__dirname, ".history-c
 const GITDIR = process.env.ATLAS_GITDIR ?? path.join(SCRATCH, "zodgit");
 const arg = (n: string, d: number) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? +process.argv[i + 1] : d; };
 const MAX = arg("max", 1e9), JOBS = arg("jobs", 4), MIN_NODES = arg("min-nodes", 12);
-const SRC = "packages/zod/src";
+// Another corpus: point ATLAS_GITDIR at a clone of it and set these three.
+// SRC is the analysed root inside the repo ("." for a monorepo whose service
+// imports sibling packages), TSCONFIG_REL the tsconfig that defines the program.
+const SRC = process.env.ATLAS_SRC ?? "packages/zod/src";
+const TSCONFIG_REL = process.env.ATLAS_TSCONFIG_REL ?? "packages/zod/tsconfig.json";
+const REF = process.env.ATLAS_REF ?? "origin/main";
+// Paths to materialize per commit (space-separated); default is the whole tree.
+// A partial clone fetches every missing large blob over the network otherwise.
+const ARCHIVE_PATHS = process.env.ATLAS_ARCHIVE_PATHS ?? "";
 for (const d of ["co", "facts", "fp", "log"]) fs.mkdirSync(path.join(SCRATCH, d), { recursive: true });
 
 const git = (...a: string[]) => execFileSync("git", ["-C", GITDIR, ...a], { encoding: "utf8", maxBuffer: 1 << 28 });
@@ -110,8 +118,11 @@ function buildRecords(checkout: string, facts: any[]): { recs: Rec[]; schemes: s
   const project = new Project({ skipAddingFilesFromTsConfig: true, compilerOptions: { allowJs: false } });
   const files = [...new Set(decls.map(d => d.file))].filter(f => /\.tsx?$/.test(f) && fs.existsSync(path.join(root, f)));
   const nodes = new Map<string, { node: any; name: string; type: string; file: string }[]>();
-  for (const f of files) {
-    const sf = project.addSourceFileAtPath(path.join(root, f));
+  // Add every file before walking any: declName asks the checker for symbols,
+  // and adding a file afterwards discards the program, so interleaving the two
+  // re-bound everything once per file (40s a commit at 540 files).
+  const added = files.map(f => [f, project.addSourceFileAtPath(path.join(root, f))] as const);
+  for (const [f, sf] of added) {
     sf.forEachDescendant((n: any) => {
       const type = entityType(n); if (!type) return;
       const name = declName(n); if (!name) return;
@@ -141,12 +152,12 @@ async function prepare(sha: string): Promise<void> {
   const factsPath = path.join(SCRATCH, "facts", `${sha}.json`);
   const meta: Meta = { sha, files: 0, exit: null, closed: "", integrity: "", joined: 0, declKeys: 0, schemes: [] };
   try {
-    execSync(`git -C ${GITDIR} archive ${sha} | tar -x -C ${co}`, { stdio: "pipe", maxBuffer: 1 << 28 });
+    execSync(`git -C ${GITDIR} archive ${sha} ${ARCHIVE_PATHS} | tar -x -C ${co}`, { stdio: "pipe", maxBuffer: 1 << 28 });
     const log: string = await new Promise(res => {
       let buf = "";
       const p = spawn(path.join(__dirname, "node_modules/.bin/tsx"), ["extract.ts"], {
         cwd: __dirname,
-        env: { ...process.env, ATLAS_TARGET: path.join(co, SRC), ATLAS_TSCONFIG: path.join(co, "packages/zod/tsconfig.json"), ATLAS_OUT: factsPath },
+        env: { ...process.env, ATLAS_TARGET: path.join(co, SRC), ATLAS_TSCONFIG: path.join(co, TSCONFIG_REL), ATLAS_OUT: factsPath },
       });
       p.stderr.on("data", d => buf += d); p.stdout.on("data", d => buf += d);
       p.on("close", c => { meta.exit = c; res(buf); });
@@ -270,7 +281,7 @@ function score(rows: Row[], A: Rec[], B: Rec[], schemes: string[], slice: (type:
 // ─── Main ───────────────────────────────────────────────────────────────
 async function main() {
   // Linear first-parent history: pair = (parent, commit) for each commit touching the src tree.
-  const lines = git("log", "--first-parent", "--format=%H %P", "origin/main", "--", SRC).trim().split("\n").map(l => l.split(" "));
+  const lines = git("log", "--first-parent", "--format=%H %P", REF, "--", SRC).trim().split("\n").map(l => l.split(" "));
   const pairs = lines.filter(l => l.length === 2).map(l => ({ child: l[0], parent: l[1] })).reverse(); // oldest first
   // --commits <sha,sha,...> scores only the pairs whose child is listed. The
   // fact cache is keyed by sha alone, so a schema change to extract.ts

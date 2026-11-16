@@ -14,6 +14,9 @@ no longer exists upstream, and upstream has since force-pushed `main` so
 `e516c3b` is not an ancestor of it. `prototype/zod-repo/` is gitignored, so a
 fresh clone does not reproduce the corpus either.
 
+A second corpus was added on 2026-11-16: **ghostfolio/ghostfolio at commit
+`fda19b6`**. Its figures appear only in that update and are labelled.
+
 ## Update (2026-11-16b): deterministic runtime capture with call sites
 
 ADR-0001 made runtime ingestion conditional on three things: ids for the
@@ -96,6 +99,262 @@ no syntactic construct names `parse` on that path.
 
 Run: `cd prototype && npx tsx trace-exact.ts`. CI reruns it and fails if the
 committed edges change.
+## Update (2026-11-16): a second corpus
+
+Every figure in this report came from one library. ADR-0001's Validation
+section said so and named what Zod cannot test: a service codebase, external
+dependencies, and file moves. This is the first run on anything else.
+
+**Corpus.** ghostfolio/ghostfolio at commit `fda19b6`, an Nx monorepo whose
+NestJS API service (`apps/api`, 351 non-test files) imports a sibling library
+(`libs/common`) through tsconfig `paths`. The program is the one
+`apps/api/tsconfig.app.json` defines and the analysed root is the repository
+root: 542 files (the service plus the 191 library files it reaches), 52,067
+lines. Dependencies are not installed, the same condition every Zod run had.
+The corpus is AGPL-3.0, so its facts are not committed; the commands at the
+end of this section reproduce them.
+
+### The first run failed, on three defects Zod could not expose
+
+Exit 1, 5 files missing from the fact base, 3,489 dangling endpoints, call
+closure 52.4%. Both invariants fired; none of this was found by reading output.
+
+- **A heritage clause can be a call.** `class JwtStrategy extends
+  PassportStrategy(Strategy, 'jwt')` hands the resolver a call expression,
+  which has no definition to look up, and the file threw. The parent of a mixin
+  is whatever the call returns, so the heritage fact is now emitted unresolved
+  and the call stays an ordinary `calls` fact. 5 of 149 heritage edges.
+- **A name imported from a module that is not on disk had a fabricated id.**
+  The checker stops at the import binding, and an id built from that binding
+  names `ts:<importing file>:<Name>`, an entity nothing declares. All 3,489
+  dangling endpoints were this. Zod has 9 external imports out of 442;
+  Ghostfolio has 1,870 out of 4,631. Such a name now resolves to
+  `external:<module specifier>:<name>`, declared like any other external.
+  Default and namespace imports get `default` and `*`. The origin is the full
+  specifier, the key `import` facts already carry, because the package alone
+  would put the default exports of two subpaths on one id. The cost is that
+  these ids differ from the package-level ones the same entities get once
+  `node_modules` is on disk.
+- **A narrow root flattens sibling packages.** With the root set to
+  `apps/api/src`, everything in `libs/common` is outside it and not in
+  `node_modules`, so 311 of its entities landed in one flat namespace,
+  `external:unknown:<name>`. No two of them happened to share a name. Nothing
+  would have reported it if they had: declarations emitted by the resolver
+  were not in the symbol check added on 2026-11-15. They are now. For a
+  monorepo the root is the repository root, which needed no code change.
+
+### Three more, found by asking a question
+
+With the invariants passing, the import-evidence heuristic (`analyze2.ts`, the
+one that had already produced four artifacts on Zod) flagged **251 of 1,946
+value imports (12.9%)** as having no call, instantiation or reference behind
+them. Zod's figure is 1 of 154. This corpus sets `noUnusedLocals`, so an
+unused import is a compile error there and the true number should be 0: every
+one of the 251 had to be a defect. They were three:
+
+- **A barrel written as import-then-export emitted no `reexport` fact.**
+  `import type { X } from './x'; export { X };` produced an `import` and a
+  `references` fact and nothing a query could follow from the barrel to the
+  module behind it. 174 names across 5 barrels, among them the most imported
+  module in the repository. It is now a `reexport` like
+  `export { X } from './x'`. Zod has 8 such names.
+- **A decorator applied without a call was skipped as a declaration name.**
+  `@LogPerformance` is an identifier under a `Decorator` node, whose name node
+  is that same identifier, so the reference pass took it for the name of a
+  declaration. 8 occurrences, now value references.
+- **A relative import of a directory resolved to the directory.** `./types`
+  matched the first candidate path because the test was existence, not
+  file-ness, so 9 imports named a directory (`lib/types`) instead of its
+  `index.ts`.
+  Zod writes explicit `.js` extensions and never hit it.
+
+After the fixes `analyze2.ts` flags **0 of 1,908** on Ghostfolio and 1 of 152
+on Zod (two Zod imports became barrel pass-throughs; the survivor is still the
+`out_of_scope` `Mocker`). That makes seven artifacts in this one heuristic and
+no genuinely unused import on either corpus, which on Ghostfolio is the known
+right answer.
+
+`questions.ts` Q4 did not follow barrels transitively, recorded on 2026-10-19b
+as 20 of 194. On a barrel-heavy corpus that limitation is the whole result:
+492 of 2,521. Q4 now follows re-exports and reports 1 of 192 on Zod and 0 of
+2,521 on Ghostfolio. `questions.ts` takes `ATLAS_FACTS` to read another fact
+base; Q1, Q3 and Q5 seed on Zod entity ids and say so.
+
+**Effect on Zod.** 37 references to the default import `Benchmark`, from an
+uninstalled package, were unresolved because an import clause has no name.
+They now resolve to `external:benchmark:default`. 8 import-then-export names
+gain `reexport` facts (263, was 255), which makes one more file a barrel (20).
+17,371 declarations, 17,001 ids, 50,623 facts; reference closure 9,266 of
+9,286 (was 9,229). Call closure and `trace-analyze.ts` output are unchanged.
+
+### After the fixes
+
+Both invariants pass at 0 on both corpora.
+
+| | Zod `e516c3b` | Ghostfolio `fda19b6` |
+|---|---|---|
+| files / lines | 132 / 36,333 | 542 / 52,067 |
+| facts (per line) | 50,623 (1.39) | 64,582 (1.24) |
+| declarations / ids | 17,371 / 17,001 | 22,849 / 22,849 |
+| cross-space declaration merges | 270 | 0 |
+| classes / interfaces | 52 / 623 | 298 / 203 |
+| imports, of which external | 442, 9 | 4,631, 1,870 |
+| calls resolved | 5,208 of 5,329 (97.7%) | 5,873 of 7,332 (80.1%) |
+| call + instantiation closure | 6,414 of 6,553 (97.9%) | 6,793 of 8,257 (82.3%) |
+| resolved calls landing outside the repo | 1,400 (26.9%) | 3,588 (61.1%) |
+| resolved in-repo calls ending at a type, parameter or binding | 946 of 3,808 (24.8%) | 51 of 2,285 (2.2%) |
+| heritage resolved | 667 of 667 | 144 of 149 |
+| re-export edges / barrels | 263 / 20 | 174 / 5 |
+| value imports with no evidence (`analyze2.ts`) | 1 of 152 | 0 of 1,908 |
+| entities in a colliding `structureId` | 60.2% | 60.9% |
+| entities in a colliding `contentId` | 17.5% | 0.4% |
+
+What this says about earlier conclusions:
+
+- **The invariants transfer, and they are not enough.** A corpus with a
+  different shape (classes and decorators against interfaces and factory
+  functions) reaches 0 violations after three fixes, none of them to the
+  identity scheme. The other three defects passed both invariants untouched:
+  a missing fact violates nothing. They were found only because a query had a
+  known right answer.
+- **The 82.3% is a dependency ceiling, not a limit of static analysis.** Of
+  the 1,459 unresolved calls, 1,440 have a receiver the checker types as `any`:
+  `this.prismaService.order.findMany()`, `this.logger.log()`, `z.object()`.
+  Either the type comes from a package that is not on disk, or the binding is
+  untyped (the corpus compiles with `noImplicitAny: false`). Splitting those
+  two needs the dependencies installed, which was not done. Only 6 unresolved
+  calls have a receiver with a real type.
+- **In a service most calls leave the repository.** 61.1% of resolved calls
+  end at an external entity, against 26.9% in Zod, where nearly all of those
+  are the standard library. A fact base that stops at the repository boundary
+  holds the minority of a service's call edges.
+- **Dead-end edges are largely Zod's shape.** By the loose measure
+  `questions.ts` Q6 uses, 24.8% of Zod's in-repo resolved calls end at
+  something with no body and 2.2% of Ghostfolio's do. Zod dispatches through
+  623 interfaces. NestJS injects concrete classes, so `this.orderService.x()`
+  resolves to a method with a body. The per-bucket resolution work in ADR-0001
+  ("Correctness beyond closure") would move one corpus and barely touch the
+  other.
+- **Structure hashes collide the same way; content hashes do not.** 60.9% of
+  entities share a `structureId` here, 60.2% in Zod, so "a structure hash
+  identifies a shape, not an entity" is not corpus-specific. `contentId`
+  collisions fall from 17.5% to 0.4%, because Zod repeats the same named
+  members across `v3`, `v4` and `mini` and a service does not.
+- **Fact density holds.** 1.24 facts per line against 1.39.
+
+### History: this corpus moves files
+
+Zod's history has zero file moves, so nothing measured there could say what
+path-based ids cost when a file is renamed. Ghostfolio's history is linear,
+6,052 commits, 2,263 of which touch the service or its library. **70 of those
+(3.1%) rename a file**: 242 file renames, 183 of them into another directory.
+
+Two runs of `history.ts`, which now takes its corpus from the environment
+(`ATLAS_SRC`, `ATLAS_TSCONFIG_REL`, `ATLAS_REF`, `ATLAS_ARCHIVE_PATHS`):
+
+- **every rename commit** (70 pairs, a census of what git detects), to measure
+  what a move does to each id scheme;
+- **every 38th service-touching commit** (60 pairs), an unbiased sample of the
+  change mix.
+
+All 248 distinct historical commits extract with exit 0 and pass both invariants, and
+the oracle join is 100.0% in both runs.
+
+| oracle category, rename commits | entities | commits | `entityId` | `contentId` | `structureId` |
+|---|---|---|---|---|---|
+| move (same name and body, other file) | 1,382 | 44 | lost 100% | kept 81.3% | kept 100% |
+| rename and move | 21 | 16 | lost 100% | lost 100% | kept 90.5% |
+| rename in place | 7 | 4 | lost 100% | lost 100% | kept 85.7% |
+| owner renamed | 129 | 12 | lost 100% | lost 100% | kept 100% |
+| body edit | 892 | 54 | kept 100% | lost 100% | lost 97.9%, aliased 2.1% |
+| removed | 4,829 | 59 | 1 id reappears | 2,255 reappear | 4,457 reappear |
+| added | 4,883 | 61 | | | |
+
+| oracle category, unbiased sample | entities | commits (of 60) |
+|---|---|---|
+| body edit | 677 | 56 |
+| move | 19 | 4 |
+| owner renamed | 20 | 10 |
+| rename in place | 1 | 1 |
+| added / removed | 609 / 293 | 46 / 37 |
+
+What it says:
+
+- **Moves are real here, and `entityId` loses every one.** 1,382 entities
+  moved cleanly across 44 commits. Another 2,318 removed entities have a same
+  name and type added in another file in the same commit; their bodies are
+  under the oracle's 12-node floor or were edited during the move, so it cannot
+  adjudicate them. The true count is between 1,382 and 3,700.
+- **The loss is visible, never silent.** Not one moved entity's old id ends up
+  naming something else, and of 4,829 removed entities exactly 1 has its id
+  reappear (an `interface` and a `type` alias trading places under one name). This is
+  the failure mode Decision 2 chose.
+- **The change mix still favours a path-and-name id, by less.** The sample has
+  677 body edits against 19 moves. Scaled to the 2,263 commits that is about
+  25,500 body edits, against the 1,382 to 3,700 moves the census found: a
+  body-sensitive id would lose identity 7 to 18 times as often as this one.
+  On Zod the same ratio was about 400. The decision holds on a corpus that
+  moves files; its margin there is one order of magnitude, not two and a half.
+- **Decision 3 gets its first test.** `contentId` exists so that a matcher can
+  re-link what a move breaks. It keeps 1,124 of the 1,382 oracle-confirmed
+  moves with none aliased. The 258 it loses are members of a class renamed in
+  the same commit (`TWRPortfolioCalculator.getSymbolMetrics` becoming
+  `RoaiPortfolioCalculator.getSymbolMetrics`): the hash covers the qualified
+  name. It also pairs 2,246 removed entities too small
+  for the oracle (id unique in the parent, reappearing only on a newly added
+  entity). Read the 81.3% with care: the oracle pairs moves on a body
+  fingerprint of the same family, so this is agreement between two related
+  hashes, not independent confirmation.
+- **`structureId` survives every move and identifies nothing by doing so.**
+  4,457 of 4,829 removed entities have their `structureId` turn up elsewhere
+  in the child commit. The 60% collision rate again, seen through history.
+- **Slot-keyed anonymous segments hold.** Positional owner drift is 23
+  entities across 5 commits in the census and 3 across 3 in the sample. The
+  other 123 owner renames are real ones.
+
+Two defects in the tooling came out of this run rather than out of the corpus:
+
+- **The symbol check raised a false alarm on 13 historical commits.** Extended
+  that morning to declarations the resolver emits, it compared per-declaration
+  symbols, and `String.split` is declared in two standard-library files that
+  merge into one interface. It now asks for the symbol through the name node,
+  which is the merged one. Re-introducing a known collision (disabling the
+  `for`-header segment) still fails the run with 9 colliding ids.
+- **The harness re-bound the whole program once per file.** `buildRecords`
+  added a file, walked it, and added the next, and every walk asks the checker
+  for symbols. At 540 files that was about 40 seconds a commit; adding all
+  files first makes it about 3. Both runs were repeated on the fixed harness
+  and reproduce.
+
+### Not done
+
+- Dependencies were not installed and the Prisma client was not generated, so
+  the ceiling above is unmeasured from the other side.
+- `questions.ts` Q1, Q3 and Q5 hardcode Zod entity ids and have no Ghostfolio
+  counterpart.
+- No runtime trace.
+- The second corpus is not in CI: it needs a 90 MB clone, and its facts are
+  not committed.
+
+### Reproducing
+
+```sh
+cd prototype
+git clone --bare --filter=blob:limit=1m https://github.com/ghostfolio/ghostfolio .history-cache/corpora/ghostfolio.git
+mkdir -p .history-cache/corpora/ghostfolio
+git -C .history-cache/corpora/ghostfolio.git archive fda19b6d239d8ece5872352772b0afb1d85e51d8 apps/api libs tsconfig.base.json \
+  | tar -x -C .history-cache/corpora/ghostfolio
+C=$PWD/.history-cache/corpora/ghostfolio
+ATLAS_TARGET=$C ATLAS_TSCONFIG=$C/apps/api/tsconfig.app.json ATLAS_OUT=$C.facts.json npx tsx extract.ts
+ATLAS_FACTS=$C.facts.json npx tsx questions.ts
+
+# history: every rename commit, then every 38th service-touching commit
+PIN=fda19b6d239d8ece5872352772b0afb1d85e51d8
+export ATLAS_SCRATCH=$PWD/.history-cache/gf ATLAS_GITDIR=$C.git ATLAS_REF=$PIN \
+  ATLAS_SRC=. ATLAS_TSCONFIG_REL=apps/api/tsconfig.app.json ATLAS_ARCHIVE_PATHS="apps/api libs tsconfig.base.json"
+npx tsx history.ts --commits "$(git -C $C.git log --first-parent -M --diff-filter=R --format=%H $PIN -- apps/api/src libs/common/src | cut -c1-12 | paste -sd, -)"
+npx tsx history.ts --commits "$(git -C $C.git rev-list --first-parent $PIN -- apps/api/src libs/common/src | awk 'NR%38==1' | cut -c1-12 | paste -sd, -)"
+```
 
 ## Update (2026-11-15): the identity invariant could not see same-type collisions
 

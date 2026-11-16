@@ -8,7 +8,7 @@ Atlas turns a repository into a typed, provenance-tracked fact base that both hu
 
 ---
 
-**Status: Design, with a throwaway prototype.** No production code. `prototype/` holds a ts-morph fact extractor used to test the design against a real codebase; see [prototype/report.md](prototype/report.md) for measured results and [docs/architecture/0001-fact-schema.md](docs/architecture/0001-fact-schema.md) for the schema it grounds.
+**Status: Design, with a throwaway prototype.** No production code. `prototype/` holds a ts-morph fact extractor used to test the design against two real codebases; see [prototype/report.md](prototype/report.md) for measured results and [docs/architecture/0001-fact-schema.md](docs/architecture/0001-fact-schema.md) for the schema it grounds.
 
 ---
 

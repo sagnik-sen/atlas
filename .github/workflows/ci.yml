@@ -16,6 +16,11 @@ jobs:
           cache-dependency-path: prototype/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      # Constructs that broke the extractor on the second corpus and that Zod
+      # has none of: mixin heritage, imports from packages that are not
+      # installed, import-then-export barrels, bare decorators.
+      - name: Extract the service fixture
+        run: ATLAS_TARGET=fixtures/service/src ATLAS_TSCONFIG=fixtures/service/tsconfig.json ATLAS_OUT=fixtures/service/facts.json npm run extract
       # The corpus is gitignored; pin it to the commit every published figure was measured on.
       - name: Fetch Zod corpus
         run: |
@@ -25,7 +30,9 @@ jobs:
       # Exits non-zero on a failed file or a broken invariant.
       - run: npm run extract
       - name: Committed facts match the extractor
-        run: git diff --exit-code facts.json
+        run: git diff --exit-code facts.json fixtures/service/facts.json
+      - name: Answers to the architectural questions are unchanged
+        run: npx tsx questions.ts | diff - questions.expected.txt
       # Deterministic by construction: a changed edge is a changed tracer or a changed corpus.
       - name: Exact runtime trace reproduces
         run: npx tsx trace-exact.ts && git diff --exit-code facts.runtime.exact.json

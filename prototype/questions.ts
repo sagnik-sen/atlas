@@ -6,12 +6,13 @@
 // names the missing fact kind. A demo that quietly drops its failures is how
 // this project published four wrong conclusions.
 //
-// Usage: npx tsx questions.ts
+// Usage: npx tsx questions.ts            (ATLAS_FACTS=<path> for another fact base;
+//                                        Q1, Q3 and Q5 seed on Zod entity ids and report them undeclared)
 import * as fs from "fs";
 import * as path from "path";
 
 type Fact = any;
-const F: Fact[] = JSON.parse(fs.readFileSync(path.resolve(__dirname, "facts.json"), "utf-8"));
+const F: Fact[] = JSON.parse(fs.readFileSync(process.env.ATLAS_FACTS ?? path.resolve(__dirname, "facts.json"), "utf-8"));
 const of = (k: string) => F.filter((f) => f.kind === k);
 
 const decls = of("declaration");
@@ -116,13 +117,21 @@ h1(4, "Which imports are dead weight?");
   for (const i of inst) add(i.file, i.classId);
   for (const r of refs) add(r.file, r.targetId);
   const pass = new Set(reexports.map((r) => `${r.barrel}\u0000${r.source}`));
+  // An import names the barrel it was written against; the evidence lands in
+  // the module that declares the entity. Without following re-exports this
+  // flagged every use of a barrel: 20 of 192 on Zod, 492 of 2,521 on Ghostfolio.
+  const sources = new Map<string, Set<string>>();
+  for (const r of reexports) (sources.get(r.barrel) ?? sources.set(r.barrel, new Set()).get(r.barrel)!).add(r.source);
+  const behindCache = new Map<string, Set<string>>();
+  const behind = (m: string) => behindCache.get(m) ?? behindCache.set(m, closure(m, (x) => sources.get(x) ?? []).add(m)).get(m)!;
   let flagged = 0, considered = 0;
   const samples: string[] = [];
   for (const i of imports) {
     if (i.exportedBy.startsWith("external:") || i.importType.startsWith("type-")) continue;
     if (pass.has(`${i.importerFile}\u0000${i.exportedBy}`)) continue;
     considered++;
-    if (!used.get(i.importerFile)?.has(i.exportedBy)) {
+    const u = used.get(i.importerFile);
+    if (!u || ![...behind(i.exportedBy)].some((m) => u.has(m))) {
       flagged++;
       if (samples.length < 4) samples.push(`${i.importerFile} -> ${i.exportedBy} [${i.importedName}]`);
     }

@@ -26,7 +26,10 @@ base declares. The same fact base measured 96.6% on the first and **16.8%** on
 the second. Resolving an edge to an identifier nothing declares is worse than
 leaving it unresolved, because the edge carries confidence 0.8–0.9 and is
 unusable. Closure is now 97.9% of call and instantiation edges (6,414 of
-6,553) and 9,229 of 9,286 reference edges, with zero dangling endpoints.
+6,553) and 9,266 of 9,286 reference edges, with zero dangling endpoints. On a
+second corpus (Ghostfolio, a NestJS service, 2026-11-16) it is 82.3% (6,793 of
+8,257), also with zero dangling endpoints; the gap is calls on values typed
+from dependencies that were not installed, not failed resolution.
 
 **Four separate "findings" about static analysis were extractor defects.** Each
 was recorded as evidence about Atlas's approach; each was a bug:
@@ -84,6 +87,12 @@ stability of an entity that has not changed.
 (full run, not a sample): **2,112 body edits across 247 commits, 5 independent
 rename events, zero clean moves.** A body-sensitive id loses identity roughly
 400x more often on this corpus than a rename-sensitive one.
+
+On a second corpus that does move files (Ghostfolio, 2026-11-16) the ratio is
+7 to 18: about 25,500 body edits, extrapolated from a 60-pair sample, against
+1,382 to 3,700 entities moved across the 70 commits that rename a file. Every
+moved entity loses its `entityId`, and none of those ids is taken over by
+another entity.
 
 ## Decision
 
@@ -390,8 +399,35 @@ Per-occurrence references grow the fact base ~52%.
 
 ## Validation
 
-The evidence is one corpus, one language, one library — and a type-heavy one
-that never moves files. A service codebase would likely show moves, which this
-corpus cannot test at all. Decision 2 is the one most exposed to that: if moves
-turn out to be common elsewhere, the trade it makes is wrong, and it should be
-revisited against a corpus that has them rather than defended.
+Until 2026-11-16 the evidence was one corpus, one language, one library — and
+a type-heavy one that never moves files. This section said a service codebase
+would likely show moves, that Decision 2 was the one most exposed to that, and
+that it should be revisited against a corpus that has them rather than
+defended.
+
+It has been, against Ghostfolio's NestJS service and its history
+(`prototype/report.md`, 2026-11-16):
+
+- **Decision 2 holds, on a smaller margin.** 70 of 2,263 service-touching
+  commits rename a file and 1,382 to 3,700 entities move. Body edits still
+  outnumber moves 7 to 18 times, against roughly 400 on Zod. The loss is the
+  visible kind the decision chose: every moved entity's id vanishes and none is
+  reused.
+- **Decision 3 was exercised for the first time.** `contentId` re-links 1,124
+  of the 1,382 oracle-confirmed moves with no aliasing, and pairs another
+  2,246 entities too small for the oracle. The oracle matches on a related
+  fingerprint, so this is agreement, not independent proof.
+- **Decision 4 is necessary and not sufficient.** The invariants caught three
+  defects on first contact with the new corpus. Three more (a barrel form with
+  no `reexport` fact, a skipped decorator reference, a mis-resolved directory
+  import) violated nothing, because a missing fact has no endpoint to dangle.
+  A query with a known right answer found them. The symbol check also raised a
+  false alarm on merged standard-library interfaces and was corrected.
+- **Decision 6 needed a rule for monorepos.** A root narrower than the
+  repository flattened a sibling package into `external:unknown`. The root is
+  the repository; the program is what the tsconfig pulls in.
+
+Still untested: any language but TypeScript; a corpus with its dependencies
+installed (external ids currently depend on that, and 61% of this service's
+resolved calls end at an external entity); and a repository restructured
+wholesale, where moves could outnumber edits for a stretch of history.

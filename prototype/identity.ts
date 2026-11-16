@@ -40,6 +40,22 @@ function externalOrigin(fp: string): string {
   return "unknown";
 }
 
+// The id of a name imported from a module the compiler cannot find on disk
+// (dependencies not installed, generated code absent). The import binding is
+// then the only declaration the checker has, and an id built from it would
+// name a `ts:` entity in the importing file that nothing declares.
+// The origin is the module specifier, the same key `import` facts carry in
+// `exportedBy`. Narrowing it to the package would put the default exports of
+// `date-fns/locale/de` and `date-fns/locale/en` on one id.
+// shortcut: one entity imported through two specifiers (`date-fns` and
+// `date-fns/format`) gets two ids, and neither matches the package-level id
+// the same entity gets once node_modules is on disk; upgrade if runs with and
+// without installed dependencies must share ids.
+function importEid(fromFile: string, specifier: string, name: string) {
+  const origin = specifier.startsWith(".") ? rel(path.resolve(path.dirname(fromFile), specifier)) : specifier;
+  return { origin, id: `external:${slug(origin)}:${name}` };
+}
+
 function eid(file: string, name: string) {
   return isExternalPath(file)
     ? `external:${slug(externalOrigin(file))}:${name}`
@@ -305,4 +321,4 @@ function callSite(node: any, moduleId: string) {
   return fallback ?? { callerId: moduleId, callerKind: "module" };
 }
 
-export { mid, rel, np, eid, isExternalPath, externalOrigin, declName, idOfNode, typeOfNode, isCallableContainer, callSite, isAnonymousFunction };
+export { mid, rel, np, eid, importEid, isExternalPath, externalOrigin, declName, idOfNode, typeOfNode, isCallableContainer, callSite, isAnonymousFunction };

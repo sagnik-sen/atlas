@@ -2,7 +2,7 @@ import { Project, SyntaxKind, Node, ts, type SourceFile } from "ts-morph";
 import * as path from "path";
 import * as fs from "fs";
 import { fingerprint } from "./fingerprint";
-import { setRoot, mid, rel, np, eid, isExternalPath, externalOrigin, declName, idOfNode, typeOfNode, isCallableContainer, callSite, isAnonymousFunction } from "./identity";
+import { setRoot, mid, rel, np, eid, importEid, isExternalPath, externalOrigin, declName, idOfNode, typeOfNode, isCallableContainer, callSite, isAnonymousFunction } from "./identity";
 
 type Fact = DeclFact | ContainsFact | ImportFact | ReexportFact | CallsFact | HeritageFact | InstantiatesFact | ReferencesFact;
 
@@ -99,7 +99,11 @@ const ANALYSED = new Set<string>();
 const SYMS = new Map<string, Set<unknown>>();
 function track(id: string, type: string, node: any) {
   const k = `${id}\0${type}`;
-  (SYMS.get(k) ?? SYMS.set(k, new Set()).get(k)!).add(node.getSymbol?.()?.compilerSymbol ?? node.compilerNode);
+  // Ask through the name node: that yields the merged symbol. node.getSymbol()
+  // returns the per-declaration one, which differs for every file contributing
+  // to a merged interface (`String.split` in lib.es5 and lib.es2015.symbol.wellknown).
+  const sym = (node.getNameNode?.() ?? node).getSymbol?.() ?? node.getSymbol?.();
+  (SYMS.get(k) ?? SYMS.set(k, new Set()).get(k)!).add(sym?.compilerSymbol ?? node.compilerNode);
 }
 
 function log(level: string, msg: string) {
@@ -121,7 +125,8 @@ function resolveImport(fromFile: string, specifier: string, decl: any): string |
     ];
     for (const c of candidates) {
       const full = path.resolve(dir, c);
-      if (fs.existsSync(full)) return full;
+      // `./types` can exist as a directory; only a file is a module.
+      if (fs.statSync(full, { throwIfNoEntry: false })?.isFile()) return full;
     }
     return null; // relative but unresolvable
   }
@@ -161,7 +166,9 @@ function emitHeritage(node: any, id: string) {
       const nameNode = Node.isPropertyAccessExpression(exprNode) ? exprNode.getNameNode()
         : Node.isTypeReference(exprNode) ? exprNode.getTypeName() : exprNode;
       const leaf = Node.isQualifiedName(nameNode) ? nameNode.getRight() : nameNode;
-      const parentId = resolveEntity(leaf) ?? undefined;
+      // `extends AuthGuard(strategy)`: the parent is whatever a call returns,
+      // so there is no name to resolve. The call itself is a `calls` fact.
+      const parentId = Node.isIdentifier(leaf) ? resolveEntity(leaf) ?? undefined : undefined;
       facts.push({ kind, childId: id, parentName: t.getText(), parentId });
     }
   }
@@ -194,6 +201,17 @@ function resolveEntity(node: any): string | null {
     }
   }
   if (!defNode) return null;
+  // The checker stopped at the import binding: the module is not on disk, so
+  // the alias leads nowhere. The name still denotes one external entity.
+  if (Node.isImportSpecifier(defNode) || Node.isImportClause(defNode) || Node.isNamespaceImport(defNode)) {
+    const imp = defNode.getFirstAncestorByKind(SyntaxKind.ImportDeclaration);
+    if (imp && !imp.getModuleSpecifierSourceFile()) {
+      const name = Node.isImportSpecifier(defNode) ? defNode.getName() : Node.isNamespaceImport(defNode) ? "*" : "default";
+      const { origin, id } = importEid(np(defNode.getSourceFile().getFilePath()), imp.getModuleSpecifierValue(), name);
+      facts.push({ kind: "declaration", entityId: id, entityType: "external", name, file: `external:${origin}`, exported: true });
+      return id;
+    }
+  }
   const id = idOfNode(defNode);
   if (!id) return null;
   // Anything the walk never visits must be declared here or the edge
@@ -201,9 +219,11 @@ function resolveEntity(node: any): string | null {
   const defFile = np(defNode.getSourceFile().getFilePath());
   if (!ANALYSED.has(defFile)) {
     const external = isExternalPath(defFile);
+    const entityType = external ? "external" : "out_of_scope";
+    track(id, entityType, defNode);
     facts.push({
       kind: "declaration", entityId: id,
-      entityType: external ? "external" : "out_of_scope",
+      entityType,
       name: declName(defNode)!,
       file: external ? `external:${externalOrigin(defFile)}` : rel(defFile),
       exported: true,
@@ -315,6 +335,9 @@ function refContext(id: any): string | null {
   if (Node.isJsxOpeningElement(p) || Node.isJsxSelfClosingElement(p)) {
     if (p.getTagNameNode() === id) return "jsx";
   }
+  // `@LogPerformance` with no call: Decorator.getNameNode() is this identifier,
+  // but it names the function being applied, not a declaration.
+  if (Node.isDecorator(p)) return refSpace(id);
   if ((p as any).getNameNode?.() === id) return refSkip("declaration-name");
   return refSpace(id);
 }
@@ -544,12 +567,31 @@ function extractFile(file: SourceFile) {
   }
 
   // ── Re-exports ──
+  // `import { X } from "./x"; export { X };` re-exports as surely as
+  // `export { X } from "./x"` does. A barrel written that way emitted no
+  // reexport fact, so nothing downstream could follow it.
+  const imported = new Map<string, { imp: any; name: string }>();
+  for (const imp of file.getImportDeclarations()) {
+    const d = imp.getDefaultImport(), ns = imp.getNamespaceImport();
+    if (d) imported.set(d.getText(), { imp, name: "default" });
+    if (ns) imported.set(ns.getText(), { imp, name: "*" });
+    for (const ni of imp.getNamedImports()) imported.set((ni.getAliasNode() ?? ni.getNameNode()).getText(), { imp, name: ni.getName() });
+  }
   for (const exp of file.getExportDeclarations()) {
     const msv = exp.getModuleSpecifierValue?.();
-    if (!msv) continue; // export { x } without "from"
+    const named = exp.getNamedExports?.() || [];
+    if (!msv) {
+      for (const ne of named) {
+        const hit = imported.get(ne.getNameNode().getText());
+        if (!hit) continue; // `export { x }` of a local declaration
+        const from = hit.imp.getModuleSpecifierValue();
+        const to = resolveImport(fp, from, hit.imp);
+        facts.push({ kind: "reexport", barrel: rel(fp), source: to ? rel(to) : `external:${from}`, reexportedName: hit.name });
+      }
+      continue;
+    }
     const resolved = resolveImport(fp, msv, exp);
     const source = resolved ? rel(resolved) : `external:${msv}`;
-    const named = exp.getNamedExports?.() || [];
     if (named.length > 0) {
       for (const ne of named) {
         facts.push({ kind: "reexport", barrel: rel(fp), source, reexportedName: ne.getName() });
