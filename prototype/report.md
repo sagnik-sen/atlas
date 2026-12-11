@@ -81,11 +81,30 @@ two have different causes:
   from the other side — coarse external identity — and it is a granularity
   decision, not a defect.
 
-Neither is fixed in this update. The first cannot be fixed without changing
-`ts:` ids for static members, which moves `facts.json`,
-`questions.expected.txt` and `facts.runtime.exact.json` and invalidates the
-history cache, so it is a scheme change to make deliberately and not a
-by-product of a measurement run.
+**The static/instance gap is fixed; the granularity one is not.** A member
+segment now carries an `@static.` marker, so `ZodString.create` is
+`ZodString.@static.create`. The marker is unconditional rather than applied
+only when an instance member of the same name exists: an id that changed when
+a sibling was added would defeat the stability the scheme is for. `@` cannot
+occur in a TypeScript identifier, so it cannot collide with a real member.
+
+On Zod the change is a clean rename and nothing else. 17,001 declared ids
+before and after; 241 ids removed and 241 added; all 241 added carry
+`@static.`, and every removed id has exactly one added twin differing only by
+the marker. That is Zod's 43 static class members plus the parameters and
+locals nested inside them. Closed edges are 6,414 of 6,553 (97.9%) before and
+after, both invariants still pass, and the service fixture, the architectural
+answers and the exact runtime trace are all byte-identical — the fixture has no
+static members and the traced workload enters none. `facts.json` is the only
+golden that moved, and any history-harness cache keyed before this is
+invalidated.
+
+With the fix, the deps-present Ghostfolio run goes from two colliding ids to
+one. The survivor is `makeStrictEnum`, which is the granularity question, not
+the scheme gap: resolving it means keying `external:` by subpath rather than by
+package, which would also split the ids the `importEid` shortcut describes. The
+two halves are one decision and are left together, with that comment widened to
+record both sides.
 
 Ghostfolio's facts are not committed: the corpus is AGPL-3.0 and the aggregates
 above are all that this report needs.

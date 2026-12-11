@@ -57,6 +57,13 @@ function externalOrigin(fp: string): string {
 // `date-fns/format`) gets two ids, and neither matches the package-level id
 // the same entity gets once node_modules is on disk; upgrade if runs with and
 // without installed dependencies must share ids.
+// The same coarseness from the other side, measured on 2026-12-11: once a
+// package is on disk its declarations are keyed by package, so two same-named
+// entities in different files of one package share an id. `makeStrictEnum` is
+// declared in both `@prisma/client/runtime/client.d.ts` and
+// `runtime/index-browser.d.ts`, and the identity invariant reports it. Fixing
+// it means keying `external:` by subpath, which splits the ids above further
+// still, so the two halves of this shortcut have to be decided together.
 function importEid(fromFile: string, specifier: string, name: string) {
   const origin = specifier.startsWith(".") ? rel(path.resolve(path.dirname(fromFile), specifier)) : specifier;
   return { origin, id: `external:${slug(origin)}:${name}` };
@@ -127,6 +134,16 @@ function anonSlot(node: any): string {
   return s.replace(/[^\w$]/g, "_");
 }
 
+// A class may declare `static foo` and `foo` side by side: two symbols, two
+// entities, one name, and nothing else in the scope path separates them. Found
+// on `@nestjs/common`'s Logger, which declares both, once that package was
+// installed; the invariant caught it as one id naming two symbols. `@` cannot
+// occur in a TypeScript identifier, so the marker can never collide with a
+// real member name. Unconditional, not "only when an instance member shadows
+// it": an id that depends on whether a sibling exists would change when one is
+// added, which is the stability ADR-0001 is built on.
+const staticMark = (n: any) => (n.isStatic?.() ? "@static." : "");
+
 // One segment of the lexical scope path, for ancestors that introduce a scope.
 // Previously only classes and interfaces were consulted, via an `ownerName`
 // that walked to the NEAREST class or interface. That produced three defects:
@@ -144,7 +161,8 @@ function namedSegment(a: any): string | null {
       || Node.isVariableDeclaration(a) || Node.isPropertyAssignment(a)
       || Node.isPropertyDeclaration(a) || Node.isPropertySignature(a)
       || Node.isModuleDeclaration(a)) {
-    return a.getName?.() || null;
+    const n = a.getName?.();
+    return n ? staticMark(a) + n : null;
   }
   if (Node.isConstructorDeclaration(a)) return "constructor";
   return null;
@@ -235,9 +253,10 @@ function declName(node: any): string | null {
     }
     return [...scopePath(node), anonSegment(node)].join(".");
   }
+  const named = node.getName?.();
   const own = Node.isConstructorDeclaration(node)
     ? "constructor"
-    : (node.getName?.() || (isDefaultExport(node) ? "default" : null));
+    : (named ? staticMark(node) + named : (isDefaultExport(node) ? "default" : null));
   if (!own) return null;
   return [...scopePath(node), own].join(".");
 }
