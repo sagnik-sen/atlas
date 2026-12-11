@@ -1,0 +1,9 @@
+[info] Found 542 source files
+[info] Wrote 64582 facts
+[info] Resolved calls: 5873 of 7332
+[info] Instantiations: 776 of 776 resolved
+[info] Closed edges (calls + instantiations): 6793 of 8257 (82.3%)
+[info]   within one space (genuine collisions): 0
+[info]   within one entityType (distinct symbols, one id): 0
+[info] Referential integrity: OK (every edge endpoint is declared or explicitly unresolved)
+[info] Unambiguous identity: OK (no id names two entities in one declaration space)

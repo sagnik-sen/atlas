@@ -36,3 +36,24 @@ jobs:
       # Deterministic by construction: a changed edge is a changed tracer or a changed corpus.
       - name: Exact runtime trace reproduces
         run: npx tsx trace-exact.ts && git diff --exit-code facts.runtime.exact.json
+      # A second real corpus, as a regression test for the extractor rather
+      # than for Ghostfolio: it is the only corpus here with mixin heritage,
+      # Nx path aliases and absent dependencies at scale. Dependencies are
+      # deliberately NOT installed — that takes 1.3 GB and minutes, and the
+      # deps-present measurement lives in report.md's 2026-12-11 update. What
+      # this gate asserts is that the extractor's aggregates and both
+      # invariants hold on 542 files it did not grow up on.
+      - name: Fetch the second corpus
+        run: |
+          git init -q gf-repo
+          git -C gf-repo fetch -q --depth 1 https://github.com/ghostfolio/ghostfolio fda19b6d239d8ece5872352772b0afb1d85e51d8
+          git -C gf-repo checkout -q FETCH_HEAD
+      # Its facts are not committed: the corpus is AGPL-3.0, so the gate is on
+      # aggregates. Both runs of the same tree print these lines identically.
+      - name: Second corpus aggregates are unchanged
+        run: |
+          ATLAS_TARGET=gf-repo ATLAS_TSCONFIG=gf-repo/apps/api/tsconfig.app.json ATLAS_OUT=gf-facts.json \
+            npx tsx extract.ts 2>&1 >/dev/null \
+            | grep -E 'Found [0-9]+ source files|Wrote [0-9]+ facts|Resolved calls:|Instantiations:|Closed edges|Referential integrity|Unambiguous identity|within one space|within one entityType' \
+            | sed 's| to /.*||' \
+            | diff - ghostfolio.expected.txt

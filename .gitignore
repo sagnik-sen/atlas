@@ -44,6 +44,9 @@ tmp/
 temp/
 .cache/
 prototype/zod-repo/
+# The second corpus and its facts: AGPL-3.0, fetched by CI, never committed.
+prototype/gf-repo/
+prototype/gf-facts.json
 
 # History harness caches (regenerable, large)
 prototype/.history-cache/
