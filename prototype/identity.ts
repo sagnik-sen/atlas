@@ -16,8 +16,14 @@ import * as path from "path";
 
 let ROOT = "";
 export const setRoot = (r: string) => { ROOT = r; };
+// Unset, path.relative() silently resolves against the process cwd and every
+// `ts:` id comes out plausible and wrong, so read ROOT only through this.
+function root() {
+  if (!ROOT) throw new Error("identity: setRoot() must be called before computing ids");
+  return ROOT;
+}
 
-function mid(file: string) { return `module:${slug(path.relative(ROOT, file))}`; }
+function mid(file: string) { return `module:${slug(path.relative(root(), file))}`; }
 
 // A path outside the analysed source root belongs to a dependency, not to this
 // repository. Building a `ts:` id from it produced strings like
@@ -25,7 +31,7 @@ function mid(file: string) { return `module:${slug(path.relative(ROOT, file))}`;
 // a path-escape artifact, not an identifier.
 function isExternalPath(fp: string) {
   if (fp.includes("/node_modules/")) return true;
-  const r = path.relative(ROOT, fp);
+  const r = path.relative(root(), fp);
   return r.startsWith("..") || path.isAbsolute(r);
 }
 
@@ -59,7 +65,7 @@ function importEid(fromFile: string, specifier: string, name: string) {
 function eid(file: string, name: string) {
   return isExternalPath(file)
     ? `external:${slug(externalOrigin(file))}:${name}`
-    : `ts:${slug(path.relative(ROOT, file))}:${name}`;
+    : `ts:${slug(path.relative(root(), file))}:${name}`;
 }
 
 // An anonymous function that is not bound to a name — a callback passed
@@ -286,12 +292,9 @@ const isCallableContainer = (n: any) =>
   || Node.isSetAccessorDeclaration(n) || Node.isArrowFunction(n)
   || Node.isFunctionExpression(n);
 function slug(s: string) { return s.replace(/\\/g, "/").replace(/[^a-zA-Z0-9_$/@.-]/g, "_"); }
-function rel(p: string) { return path.relative(ROOT, p).replace(/\\/g, "/"); }
+function rel(p: string) { return path.relative(root(), p).replace(/\\/g, "/"); }
 function np(p: string) { return p.replace(/\\/g, "/"); }
 
-// Attribute a node to the nearest enclosing declared entity, falling back to
-// the module. Shared by call and instantiation extraction so both sides of the
-// fact base use one notion of "where did this happen".
 // Attribute a node to the nearest enclosing entity. Prefer a callable
 // container; failing that, the declaration whose initializer the node sits in.
 //

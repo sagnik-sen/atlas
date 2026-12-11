@@ -130,6 +130,17 @@ function buildRecords(checkout: string, facts: any[]): { recs: Rec[]; schemes: s
       (nodes.get(key(r)) ?? nodes.set(key(r), []).get(key(r))!).push(r);
     });
   }
+  // An entity must never share a key with one it encloses. That is the
+  // FunctionExpression-vs-its-own-VariableDeclaration collision entityType's
+  // guard exists to prevent, and it fails silently: both sides are marked
+  // `dup`, both drop out of every oracle category, and the join rate does not
+  // move, so no printed number reveals it.
+  for (const [k, ns] of nodes) {
+    if (ns.length < 2) continue;
+    for (const a of ns) for (const b of ns)
+      if (a !== b && a.node.getStart() <= b.node.getStart() && a.node.getEnd() >= b.node.getEnd())
+        throw new Error(`oracle: ${a.type} encloses ${b.type} and both key as ${k}`);
+  }
   const recs: Rec[] = []; let joined = 0;
   for (const [k, ns] of nodes) {
     const ds = byKey.get(k); if (!ds) continue;
