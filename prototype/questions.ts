@@ -6,8 +6,17 @@
 // names the missing fact kind. A demo that quietly drops its failures is how
 // this project published four wrong conclusions.
 //
-// Usage: npx tsx questions.ts            (ATLAS_FACTS=<path> for another fact base;
-//                                        Q1, Q3 and Q5 seed on Zod entity ids and report them undeclared)
+// Usage: npx tsx questions.ts            (ATLAS_FACTS=<path> for another fact base)
+//
+// Q1, Q3 and Q5 need seed entities, and which entities are architecturally
+// interesting is a property of the corpus, not of Atlas. They default to Zod's
+// and are overridden per corpus with comma-separated entity ids:
+//   ATLAS_Q1_SEEDS=<id,...>   functions whose blast radius to measure
+//   ATLAS_Q3_TYPES=<id,...>   type roots whose implementors to count
+//   ATLAS_Q5=<public,impl,entry>  a method installed at runtime, its
+//                             implementation, and the entry point to climb from
+// Q5 is reported as not applicable when its public method is not declared,
+// rather than printing a row of zeroes that reads like a finding.
 import * as fs from "fs";
 import * as path from "path";
 
@@ -63,7 +72,7 @@ const verdict = (ok: boolean, why: string) => { asked++; if (ok) answered++; con
 // ── Q1 ────────────────────────────────────────────────────────────────
 h1(1, "If I change this function's signature, what breaks?");
 {
-  const seeds = ["ts:v4/core/parse.ts:_parse", "ts:v3/types.ts:ZodType._parse", "ts:v4/core/util.ts:installLazyProps"];
+  const seeds = (process.env.ATLAS_Q1_SEEDS ?? "ts:v4/core/parse.ts:_parse,ts:v3/types.ts:ZodType._parse,ts:v4/core/util.ts:installLazyProps").split(",");
   for (const s of seeds) {
     if (!declById.has(s)) { console.log(`  ${s}: not declared`); continue; }
     const c = closure(s, (id) => callersOf.get(id) ?? []);
@@ -93,7 +102,7 @@ h1(2, "What are the real module boundaries, and which modules are load-bearing?"
 // ── Q3 ────────────────────────────────────────────────────────────────
 h1(3, "What implements this interface?");
 {
-  for (const t of ["ts:v3/types.ts:ZodType", "ts:v4/core/schemas.ts:$ZodType"]) {
+  for (const t of (process.env.ATLAS_Q3_TYPES ?? "ts:v3/types.ts:ZodType,ts:v4/core/schemas.ts:$ZodType").split(",")) {
     if (!declById.has(t)) { console.log(`  ${t}: not declared`); continue; }
     const kids = closure(t, (id) => childrenOf.get(id) ?? []);
     console.log(`  ${name(t)}: ${kids.size} transitive subtypes`);
@@ -144,13 +153,21 @@ h1(4, "Which imports are dead weight?");
 // ── Q5 ────────────────────────────────────────────────────────────────
 h1(5, "What happens when a user calls z.string().parse(x)?");
 {
-  const pub = "ts:v4/classic/schemas.ts:ZodType.parse";
-  const impl = "ts:v4/classic/schemas.ts:_zodTypeParseProps.@objectliteral[return]0.parse";
+  const [pub, impl, entry] = (process.env.ATLAS_Q5 ?? "ts:v4/classic/schemas.ts:ZodType.parse"
+    + ",ts:v4/classic/schemas.ts:_zodTypeParseProps.@objectliteral[return]0.parse"
+    + ",ts:v4/classic/parse.ts:parse").split(",");
+  // Seeded on one corpus's runtime-install pattern. Elsewhere every line below
+  // reads 0/no, which looks like a measured negative rather than a question
+  // that was never asked of this fact base.
+  if (!declById.has(pub)) {
+    console.log(`  ${pub}: not declared in this fact base`);
+    console.log("  NOT APPLICABLE — Q5 asks about a method installed at runtime; set ATLAS_Q5=<public,impl,entry> to ask it of this corpus");
+  } else {
   const linked = F.some((f) => (f.calleeId === impl || f.targetId === impl) && f.callerId === pub);
   console.log(`  declared public method: ${declById.has(pub) ? "yes" : "no"}`);
   console.log(`  declared implementation: ${declById.has(impl) ? "yes" : "no"}`);
   console.log(`  any static fact linking them: ${linked ? "yes" : "NO"}`);
-  console.log(`  transitive callers of the classic entry point: ${closure("ts:v4/classic/parse.ts:parse", (id) => callersOf.get(id) ?? []).size}`);
+  console.log(`  transitive callers of the classic entry point: ${closure(entry, (id) => callersOf.get(id) ?? []).size}`);
   // trace-exact.ts records, per call site, the static target and the function
   // that was entered. A site whose static target is the public method is the link.
   const RT = path.resolve(__dirname, "facts.runtime.exact.json");
@@ -167,6 +184,7 @@ h1(5, "What happens when a user calls z.string().parse(x)?");
     "from runtime facts only, and only for what the traced workload executes. " +
     "The method is installed at runtime: installLazyProps -> for (const key in built) defineCached(...) -> dispatch through the mutable field _zod.run. " +
     "No syntactic construct names `parse` on that path, so no static fact can link declaration to implementation (thesis §5.1). This is not a defect in the extractor.");
+  }
 }
 
 // ── Q6 ────────────────────────────────────────────────────────────────
