@@ -17,6 +17,79 @@ fresh clone does not reproduce the corpus either.
 A second corpus was added on 2026-11-16: **ghostfolio/ghostfolio at commit
 `fda19b6`**. Its figures appear only in that update and are labelled.
 
+## Update (2026-12-11): the 82.3% call closure on Ghostfolio was dependencies
+
+The 2026-11-16 run measured 82.3% call closure on Ghostfolio against 99.2% on
+Zod and could not say why, because that corpus was extracted with no
+`node_modules` and no generated Prisma client. 1,440 of its 1,459 unresolved
+calls had a receiver the checker typed as `any`, which is consistent with two
+very different causes: the packages were absent from disk, or the code is
+genuinely untyped (it compiles with `noImplicitAny: false`). This run installs
+the dependencies and separates them.
+
+**Method.** `ghostfolio/ghostfolio` at `fda19b6`, `npm ci --ignore-scripts`
+(1,126 packages, 70 `@types`) plus an explicit `npx prisma generate`. Scripts
+are skipped because only type declarations on disk matter here, and
+`prisma generate` is then run deliberately rather than as a postinstall. The
+deps-absent side is a copy of the same tree with `node_modules` and
+`prisma/generated` excluded, so the two runs differ in nothing else. The
+deps-absent side reproduces the published figures exactly: 542 files, 64,582
+facts, 6,793 of 8,257 closed (82.3%).
+
+**Result: the ceiling was dependencies, not static analysis.**
+
+| | deps absent | deps present |
+|---|---|---|
+| source files | 542 | 568 |
+| facts | 64,582 | 114,058 |
+| closed edges, all | 6,793 of 8,257 (82.3%) | 8,245 of 8,287 (99.5%) |
+| closed edges, callers in the original 542 files | 6,793 of 8,257 (82.3%) | 8,215 of 8,257 (99.5%) |
+
+The restricted row is the honest comparison, and it matters because installing
+the client adds 26 generated files under `prisma/generated` which Atlas then
+analyses as `ts:` source, nearly doubling the fact count. Restricting to
+callers in the original 542 files leaves the denominator identical at 8,257, so
+the two runs are measured over exactly the same edge set: the generated files
+contribute only 30 edges of their own. **1,422 of the 1,464 dead ends — 97.1% —
+close once the packages exist on disk.**
+
+The 42 that survive are not dependency gaps. 37 are calls and 5 are `extends`
+with an undeclared parent, and the calls are the cases static analysis actually
+cannot do: a receiver that is genuinely `any` (`objectPath.split`,
+`properties.reduce`), and calls on the result of a call
+(`fuse.search(filterBySearchQuery.id).map`). So the honest reading of the
+earlier 82.3% is that it measured the corpus's install state, not Atlas and not
+TypeScript. A closure figure is only a statement about the fact base when the
+dependencies the code refers to are present.
+
+**And it breaks an invariant.** With dependencies installed the extractor exits
+non-zero: `UNAMBIGUOUS IDENTITY: 2 ids name more than one entity within a
+declaration space`. Two ids each name two distinct compiler symbols, and the
+two have different causes:
+
+- `external:@nestjs/common:Logger.log`. `Logger` declares an instance `log` and
+  a `static log` in one class body. The id scheme has no static/instance
+  distinction, so a class with both gets one id for two entities. This is a gap
+  in the scheme itself, not an `external:` quirk: an analysed class with the
+  same shape would collide identically under `ts:`. It has stayed latent only
+  because neither corpus's own source does that — Zod has 49 static members but
+  none shadowed by an instance member of the same name.
+- `external:@prisma/client:makeStrictEnum`. Declared in both
+  `runtime/client.d.ts` and `runtime/index-browser.d.ts`. `externalOrigin`
+  collapses a package to one namespace, so two same-named entities in different
+  files of one package share an id. This is the `importEid` `shortcut:` seen
+  from the other side — coarse external identity — and it is a granularity
+  decision, not a defect.
+
+Neither is fixed in this update. The first cannot be fixed without changing
+`ts:` ids for static members, which moves `facts.json`,
+`questions.expected.txt` and `facts.runtime.exact.json` and invalidates the
+history cache, so it is a scheme change to make deliberately and not a
+by-product of a measurement run.
+
+Ghostfolio's facts are not committed: the corpus is AGPL-3.0 and the aggregates
+above are all that this report needs.
+
 ## Update (2026-11-16b): deterministic runtime capture with call sites
 
 ADR-0001 made runtime ingestion conditional on three things: ids for the
