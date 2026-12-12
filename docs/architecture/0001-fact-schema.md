@@ -427,7 +427,16 @@ It has been, against Ghostfolio's NestJS service and its history
   repository flattened a sibling package into `external:unknown`. The root is
   the repository; the program is what the tsconfig pulls in.
 
-Still untested: any language but TypeScript; a corpus with its dependencies
-installed (external ids currently depend on that, and 61% of this service's
-resolved calls end at an external entity); and a repository restructured
+Still untested: any language but TypeScript; and a repository restructured
 wholesale, where moves could outnumber edits for a stretch of history.
+
+A corpus with its dependencies installed was tested on 2026-12-11, and it
+found two defects that no corpus without them could expose. Static and
+instance members of one class shared an id, which was a gap in the scheme
+itself and is fixed. An external entity that a bundler emits into several
+entry files was counted as several entities, which was a gap in the check and
+is fixed. It also settled what the 82.3% call closure on that corpus meant:
+1,422 of its 1,464 dead ends, 97.1%, were packages absent from disk, so that
+figure measured the corpus's install state rather than any limit of the
+extractor. External ids still depend on the install state, as the `importEid`
+shortcut records.

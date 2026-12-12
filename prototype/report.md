@@ -17,6 +17,50 @@ fresh clone does not reproduce the corpus either.
 A second corpus was added on 2026-11-16: **ghostfolio/ghostfolio at commit
 `fda19b6`**. Its figures appear only in that update and are labelled.
 
+## Update (2026-12-12): the last Ghostfolio collision was the check, not the scheme
+
+Yesterday's update left one id naming two symbols with dependencies installed,
+`external:@prisma/client:makeStrictEnum`, and read it as a granularity question
+to be decided together with the `importEid` shortcut. That was the wrong
+reading, and the evidence was already on disk.
+
+The two declarations are byte-identical, and the files are
+`runtime/client.d.ts` (3,490 lines, the node runtime) and
+`runtime/index-browser.d.ts` (90 lines, the browser one). That is one function
+emitted into two bundle targets, not two entities — the same shape as the
+merged standard-library interfaces that decision 2 already holds to be one
+entity declared twice. The fact base agreed all along: it emits exactly one
+declaration for it. Only `track()` disagreed, because it equated an entity with
+a compiler symbol.
+
+So the fix is in the check. For `external` entities the symbol key is now the
+text of the symbol's whole declaration set, not the symbol itself. Keying per
+node would have been wrong: overloads and get/set pairs already share one
+symbol, and `String.split` is one merged symbol across `lib.es5` and
+`lib.es2015.symbol.wellknown` whose declarations differ in text, so per-node
+keying would have split one entity into several and false-fired on Zod's
+`external:typescript-lib:` ids.
+
+The rule is narrow on purpose: same id AND identical declaration text. Not
+"same package, one entity" — `lodash/map` and the curried `lodash/fp/map` are
+different functions sharing a name, and they must still fire.
+
+With this, Ghostfolio with dependencies installed exits 0: both invariants
+pass, closure stays at 8,245 of 8,287 (99.5%), and exactly one id is reported
+as merged, by name. Zod's `facts.json` is byte-identical, which is the evidence
+the change stayed in the check and never reached emission.
+
+**The negative case is now the only thing a fixture covers.** Once
+`Logger.log` was fixed, no corpus here contained a same-name external pair with
+different text, so a rule that exempted too much would have passed every gate
+in this repository silently. `fixtures/external/check.sh` generates a corpus
+with both directions — identical text under one package, and a same-name pair
+whose text differs — and asserts that the first merges while the second still
+fails the invariant. It is generated rather than committed because it needs a
+literal `node_modules` directory, which `isExternalPath` keys on and
+`.gitignore` excludes. It was mutation-tested: disabling the rule makes it
+fail.
+
 ## Update (2026-12-11): the 82.3% call closure on Ghostfolio was dependencies
 
 The 2026-11-16 run measured 82.3% call closure on Ghostfolio against 99.2% on

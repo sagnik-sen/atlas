@@ -21,6 +21,10 @@ jobs:
       # installed, import-then-export barrels, bare decorators.
       - name: Extract the service fixture
         run: ATLAS_TARGET=fixtures/service/src ATLAS_TSCONFIG=fixtures/service/tsconfig.json ATLAS_OUT=fixtures/service/facts.json npm run extract
+      # Both directions of the external-identity rule. No real corpus covers the
+      # negative one, so an over-broad rule would pass every other gate here.
+      - name: External identity merges bundle duplicates and nothing else
+        run: bash fixtures/external/check.sh
       # The corpus is gitignored; pin it to the commit every published figure was measured on.
       - name: Fetch Zod corpus
         run: |

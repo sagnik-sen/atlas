@@ -97,13 +97,30 @@ const ANALYSED = new Set<string>();
 // two entities sharing an id inside ONE entityType, which the entityType-set
 // check at the bottom cannot see. Overloads and get/set pairs share a symbol.
 const SYMS = new Map<string, Set<unknown>>();
+// The same keys, but always by symbol, so the text keying above can report how
+// many symbols it actually collapsed instead of hiding the exemption.
+const EXT_SYMS = new Map<string, Set<unknown>>();
 function track(id: string, type: string, node: any) {
   const k = `${id}\0${type}`;
   // Ask through the name node: that yields the merged symbol. node.getSymbol()
   // returns the per-declaration one, which differs for every file contributing
   // to a merged interface (`String.split` in lib.es5 and lib.es2015.symbol.wellknown).
   const sym = (node.getNameNode?.() ?? node).getSymbol?.() ?? node.getSymbol?.();
-  (SYMS.get(k) ?? SYMS.set(k, new Set()).get(k)!).add(sym?.compilerSymbol ?? node.compilerNode);
+  // An external entity is one endpoint of a dependency (ADR-0001 decision 6),
+  // and a bundler emits the same function into several entry points:
+  // @prisma/client declares a textually identical `makeStrictEnum` in
+  // runtime/client.d.ts (node) and runtime/index-browser.d.ts (browser). Those
+  // are two symbols and one entity. So key externals by the text of the
+  // symbol's WHOLE declaration set, not per node: a merged symbol such as
+  // `String.split` across lib.es5 and lib.es2015.symbol.wellknown already is
+  // one symbol and stays one key, overloads likewise, while a same-name pair
+  // that differs in text — `lodash/map` against the curried `lodash/fp/map` —
+  // still counts as two and still fires.
+  const same = type === "external" && sym
+    ? `text\0${sym.getDeclarations().map((d: any) => d.getText()).join("\n")}`
+    : (sym?.compilerSymbol ?? node.compilerNode);
+  (SYMS.get(k) ?? SYMS.set(k, new Set()).get(k)!).add(same);
+  if (type === "external") (EXT_SYMS.get(k) ?? EXT_SYMS.set(k, new Set()).get(k)!).add(sym?.compilerSymbol ?? node.compilerNode);
 }
 
 function log(level: string, msg: string) {
@@ -744,6 +761,12 @@ log("info", `  within one space (genuine collisions): ${withinSpace.length}`);
 for (const [id, t] of withinSpace.slice(0, 8)) log("error", `    ${id} -> ${[...t].join(", ")}`);
 // The same defect inside one entityType: the set above has size 1 there, so it
 // reported 0 while two `for (let i ...)` loops shared `handleTupleResults.i`.
+// How often the text key above actually collapsed two symbols. Reported so an
+// exemption can never be silent, and worded to match neither of the two
+// phrases the second-corpus CI gate greps.
+const extMerged = [...EXT_SYMS].filter(([k, syms]) => syms.size > (SYMS.get(k)?.size ?? 0));
+log("info", `External endpoints that are one entity in several bundle files: ${extMerged.length}`);
+for (const [k, syms] of extMerged.slice(0, 8)) log("info", `    ${k.replace("\0", " [")}] ${syms.size} symbols, identical text`);
 const sameType = [...SYMS].filter(([, syms]) => syms.size > 1);
 log("info", `  within one entityType (distinct symbols, one id): ${sameType.length}`);
 for (const [k, syms] of sameType.slice(0, 8)) log("error", `    ${k.replace("\0", " [")}] x${syms.size}`);

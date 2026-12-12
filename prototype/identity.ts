@@ -62,8 +62,12 @@ function externalOrigin(fp: string): string {
 // entities in different files of one package share an id. `makeStrictEnum` is
 // declared in both `@prisma/client/runtime/client.d.ts` and
 // `runtime/index-browser.d.ts`, and the identity invariant reports it. Fixing
-// it means keying `external:` by subpath, which splits the ids above further
-// still, so the two halves of this shortcut have to be decided together.
+// it by keying `external:` by subpath would split the ids above further still,
+// so that is NOT how it was fixed: the two declarations are textually
+// identical, one function emitted into a node bundle and a browser bundle, so
+// they are one entity and the check in extract.ts's track() now says so. This
+// shortcut therefore still stands exactly as written above: the deps-present
+// and deps-absent ids for one entity still differ.
 function importEid(fromFile: string, specifier: string, name: string) {
   const origin = specifier.startsWith(".") ? rel(path.resolve(path.dirname(fromFile), specifier)) : specifier;
   return { origin, id: `external:${slug(origin)}:${name}` };
