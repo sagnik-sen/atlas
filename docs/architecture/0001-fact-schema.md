@@ -393,6 +393,27 @@ Per-occurrence references grow the fact base ~52%.
   permanently while the right response per bucket is still undecided. Reported
   as a diagnostic instead (`questions.ts` Q6). No oracle for edge correctness
   exists.
+
+  **Computed on every run since 2026-12-13, and the published ratio above was
+  mixed.** The body test now runs inside the extractor, where the AST is, and
+  prints `Edge targets that cannot execute`. It reproduces the branch
+  measurement: **652 of 4,154 in-repo transfers, 15.7%**, against 653 of 4,113
+  (15.9%) before. The buckets reproduce too — signature 280 against 279,
+  value-bound plus factory-const 254 against 254, higher-order 118 against 120.
+
+  The `11.4% of 5,707 resolved edges` figure should not be used: its numerator
+  excludes externals and heritage while its denominator includes both. The
+  defensible ratio is the in-repo one, over edges that mean control transfers
+  somewhere — `calls` and `instantiates` only. `extends` is excluded because
+  terminating at an interface is what it is *for*, and externals because a
+  `.d.ts` declaration has no body by construction, so the test cannot tell a
+  real function in a dependency from a type-only one.
+
+  Q6 stays the loose bound, because `facts.json` carries no body information
+  and a lens over it cannot do better. Its 946 overstates by 294, and **249 of
+  those come from one id**: `ts:v4/core/core.ts:$constructor` is declared as
+  both a `function` and an `interface`, so every call to it counts as dead
+  under an entityType blacklist. It has a body and it runs.
 - **Incrementality.** thesis §4.2 claims it "falls out naturally". There is no
   incremental run, and the fact that any schema change invalidates every cached
   fact base suggests it will not fall out of anything by itself.

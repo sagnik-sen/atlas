@@ -196,9 +196,12 @@ h1(6, "Which call edges look trustworthy but lead nowhere?");
   // This is an UPPER bound and overstates the problem: it blacklists
   // entityTypes rather than testing for a body, so a function-valued property
   // (`"~standard": (self) => ...`) counts as non-executable, and it includes
-  // targets outside the analysed scope, which may well execute. A per-id body
-  // test puts the real figure at 11.4% of resolved edges (15.9% of in-repo
-  // resolved). See ADR-0001 "Correctness beyond closure" for the bucket split.
+  // targets outside the analysed scope, which may well execute. It stays loose
+  // on purpose — facts.json records no body information, so no lens over it can
+  // do better, and the honest figure comes from the extractor, which has the
+  // AST: `Edge targets that cannot execute`, 652 of 4,154 in-repo transfers.
+  // The gap here is 294, of which 249 are calls to one id declared as both a
+  // `function` and an `interface`. See ADR-0001 "Correctness beyond closure".
   const NO_BODY = new Set(["parameter", "binding", "type-method", "type-property", "type", "interface", "module"]);
   const bad = calls.filter((c) => {
     const d = c.calleeId && declById.get(c.calleeId);

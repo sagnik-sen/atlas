@@ -100,6 +100,21 @@ const SYMS = new Map<string, Set<unknown>>();
 // The same keys, but always by symbol, so the text keying above can report how
 // many symbols it actually collapsed instead of hiding the exemption.
 const EXT_SYMS = new Map<string, Set<unknown>>();
+// Ids whose declaration can actually run. Closure proves an edge's target is
+// declared; it says nothing about whether control can transfer there, and
+// ADR-0001 records that gap as the correctness question closure leaves open.
+// The test is the one that document states: a class (its constructor runs),
+// any declaration with a body of its own, or a variable or property
+// initialised with a function. An interface or abstract member, an ambient
+// declaration, a bare parameter and a type alias all fail it.
+const EXECUTABLE = new Set<string>();
+const isFunctionLiteral = (n: any) =>
+  !!n && (Node.isArrowFunction(n) || Node.isFunctionExpression(n) || Node.isClassExpression(n));
+function canExecute(node: any): boolean {
+  if (Node.isClassDeclaration(node) || Node.isClassExpression(node)) return true;
+  if (node.getBody?.()) return true;
+  return isFunctionLiteral(node.getInitializer?.());
+}
 function track(id: string, type: string, node: any) {
   const k = `${id}\0${type}`;
   // Ask through the name node: that yields the merged symbol. node.getSymbol()
@@ -121,6 +136,11 @@ function track(id: string, type: string, node: any) {
     : (sym?.compilerSymbol ?? node.compilerNode);
   (SYMS.get(k) ?? SYMS.set(k, new Set()).get(k)!).add(same);
   if (type === "external") (EXT_SYMS.get(k) ?? EXT_SYMS.set(k, new Set()).get(k)!).add(sym?.compilerSymbol ?? node.compilerNode);
+  // Every declaration fact built from a node passes through here, so this is
+  // the one place the body test has to be applied. One executable declaration
+  // is enough: an id merging an overload signature with its implementation
+  // can run.
+  if (canExecute(node)) EXECUTABLE.add(id);
 }
 
 function log(level: string, msg: string) {
@@ -719,6 +739,27 @@ const violations = [...edges, ...refEdges, ...ownerEdges].flatMap(e => {
 const closed = edges.filter(e => e.targetId && declaredIds.has(e.callerId) && declaredIds.has(e.targetId));
 log("info", `Instantiations: ${instantiations.filter(i => i.classId).length} of ${instantiations.length} resolved`);
 log("info", `Closed edges (calls + instantiations): ${closed.length} of ${edges.length} (${(100 * closed.length / edges.length).toFixed(1)}%)`);
+
+// ─── Usable edges, which closure does not measure ──────────────────────
+// A closed edge names a declared target. Whether control can reach that
+// target is a separate property, and the gap is not marginal. Heritage is
+// excluded: `extends` legitimately terminates at an interface, so counting it
+// here would inflate the figure. Externals are excluded too — a `.d.ts`
+// declaration has no body by construction, so the test cannot distinguish a
+// real function in a dependency from a type-only one.
+const typeById = new Map(decls.map(d => [d.entityId, d.entityType]));
+const transfers = [
+  ...calls.map(c => ({ targetId: c.calleeId, file: c.file, line: c.line })),
+  ...instantiations.map(i => ({ targetId: i.classId, file: i.file, line: i.line })),
+].filter(e => e.targetId && declaredIds.has(e.targetId) && typeById.get(e.targetId) !== "external");
+const dead = transfers.filter(e => !EXECUTABLE.has(e.targetId!));
+const deadBy: Record<string, number> = Object.create(null);
+for (const e of dead) {
+  const t = typeById.get(e.targetId!) ?? "?";
+  deadBy[t] = (deadBy[t] || 0) + 1;
+}
+log("info", `Edge targets that cannot execute: ${dead.length} of ${transfers.length} in-repo transfers (${(100 * dead.length / (transfers.length || 1)).toFixed(1)}%)`);
+log("info", `  by target entityType: ${JSON.stringify(deadBy)}`);
 
 const refCtx: Record<string, number> = Object.create(null);
 for (const r of refs) refCtx[r.ctx] = (refCtx[r.ctx] || 0) + 1;

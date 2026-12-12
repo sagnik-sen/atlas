@@ -17,6 +17,59 @@ fresh clone does not reproduce the corpus either.
 A second corpus was added on 2026-11-16: **ghostfolio/ghostfolio at commit
 `fda19b6`**. Its figures appear only in that update and are labelled.
 
+## Update (2026-12-13): the unusable-edge figure reproduces, and its published ratio was mixed
+
+Two changes, both of which replace a number in a document with a number the
+code produces.
+
+**1. The id root above the traced sources is now guarded.** `trace-exact.ts`
+takes `TRACE_ROOT` separately from `TRACE_SRC` because an Nx corpus is
+extracted from its repository root while one library is rewritten. Zod has the
+two equal, so the CI trace gate never ran that code, and the corpus that does
+needs a 1.3 GB install. `fixtures/trace-root/check.sh` generates a four-file
+stand-in — a library under `libs/thing/src/lib` with no `package.json`, a
+dependency reachable only through the work tree's `node_modules` symlink — and
+asserts that every corpus edge joins the fact base by id and that at least one
+static call site joins by file, line and name. Mutation-tested against the
+four reverts it exists to catch; the consistent two-line revert of `relOf`,
+which is the original bug, drops the join to 2 of 3.
+
+**2. The body test moved from a branch measurement into the extractor.**
+ADR-0001 recorded that 653 of 5,707 resolved edges (11.4%) terminate at an
+entity that cannot execute, measured once on a branch with a per-id body test.
+No committed code computed it: `questions.ts` Q6 can only blacklist
+entityTypes, because `facts.json` records no body information. The test now
+runs in `extract.ts`, where the AST already is, as a log line and not an
+invariant — the count is non-zero by nature and the right response per bucket
+is still undecided.
+
+It reproduces the branch figure:
+
+| | branch, 2026-11 | extractor, now |
+|---|---|---|
+| cannot execute | 653 | **652** |
+| in-repo transfers | 4,113 | **4,154** |
+| share | 15.9% | **15.7%** |
+| signature bucket | 279 | 280 |
+| value-bound + factory-const | 254 | 254 |
+| higher-order (parameter) | 120 | 118 |
+
+**The 11.4% should not be quoted.** Its numerator excluded externals and
+heritage; its denominator included both. The in-repo ratio over `calls` and
+`instantiates` is the defensible one: `extends` terminating at an interface is
+what `extends` is for, and an external `.d.ts` declaration has no body by
+construction, so the test cannot tell a real dependency function from a
+type-only one.
+
+Q6's loose bound overstates by 294, and **249 of those are calls to a single
+id**. `ts:v4/core/core.ts:$constructor` is declared as both a `function` and an
+`interface` — the callable-interface merge — so an entityType blacklist marks
+every call to it dead. It has a body and it runs. One declaration merge
+accounts for 26% of the over-count, which is the argument for keeping the
+precise test where the AST is rather than making the fact base carry a flag.
+
+`facts.json` is byte-identical: both changes are log-only or test-only.
+
 ## Update (2026-12-12b): the tracer generalises; the edges worth tracing need a database
 
 `trace-exact.ts` had only ever run on Zod, and its driver knew it: the corpus
