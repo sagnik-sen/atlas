@@ -26,11 +26,24 @@
 import * as fs from "fs";
 import * as path from "path";
 import { Project, Node, SyntaxKind, ts } from "ts-morph";
-import { setRoot, idOfNode, callSite, mid } from "./identity";
+import { setRoot, idOfNode, callSite, mid, rel as relOf } from "./identity";
 
 const CORPUS = process.env.ATLAS_ZOD_REPO ?? path.resolve(__dirname, "zod-repo");
-const PKG = path.join(CORPUS, "packages/zod");
-const SRC = path.join(PKG, "src");
+// Which package of the corpus to rewrite, and where its sources start. Both
+// default to Zod's layout; a second corpus sets them to its own. The rewriter,
+// the index and the __A runtime below are corpus-independent — only this
+// driver knew about `packages/zod`.
+const PKG = path.join(CORPUS, process.env.TRACE_PKG ?? "packages/zod");
+const SRC = path.join(PKG, process.env.TRACE_SRC ?? "src");
+const TSCONFIG = process.env.TRACE_TSCONFIG ?? path.join(PKG, "tsconfig.json");
+// The `ts:` namespace root, which must equal the ATLAS_TARGET the fact base
+// was extracted with or no id will join. For Zod those coincide (extraction
+// targets the package's src); for a corpus extracted from its repository root
+// while only one library is rewritten, they do not.
+const ROOT = process.env.TRACE_ROOT ?? SRC;
+// The workload's path as the fact base would name it. Identical to WORKLOAD
+// when the id root is the rewritten source root, as it is for Zod.
+const WORKLOAD_REL = path.relative(ROOT, path.join(SRC, "__workload.ts"));
 const WORK = path.resolve(__dirname, ".history-cache/trace-exact");
 const OUT = process.env.TRACE_OUT ?? path.resolve(__dirname, "facts.runtime.exact.json");
 const ITERS = Number(process.env.TRACE_ITERS ?? 3);
@@ -39,7 +52,11 @@ const ITERS = Number(process.env.TRACE_ITERS ?? 3);
 // carry the static target of `.parse(` (ADR-0001's third precondition). It is
 // the same set of operations trace.ts runs.
 const WORKLOAD = "__workload.ts";
-const WORKLOAD_SRC = `import * as z from "./v4/classic/external.js";
+// A file path, so a second corpus supplies its own workload instead of this
+// one being edited. It must export `workload(iters)` and live next to SRC, so
+// its relative imports resolve the way the inlined Zod one does.
+const WORKLOAD_FILE = process.env.TRACE_WORKLOAD;
+const WORKLOAD_SRC = WORKLOAD_FILE ? fs.readFileSync(WORKLOAD_FILE, "utf-8") : `import * as z from "./v4/classic/external.js";
 export async function workload(iters: number) {
   const shared = z.object({ name: z.string().min(2), age: z.number().int(), tags: z.array(z.string()).optional() });
   const un = z.union([z.string(), z.number()]);
@@ -66,7 +83,13 @@ const skipped: Record<string, number> = Object.create(null);
 const FN_KINDS = [SyntaxKind.FunctionDeclaration, SyntaxKind.FunctionExpression, SyntaxKind.ArrowFunction,
   SyntaxKind.MethodDeclaration, SyntaxKind.Constructor, SyntaxKind.GetAccessor, SyntaxKind.SetAccessor];
 
-const facts: any[] = JSON.parse(fs.readFileSync(path.resolve(__dirname, "facts.json"), "utf-8"));
+// The fact base to lay the trace against. It must be the one extracted from
+// the SAME corpus in the same install state: external ids differ between a run
+// with dependencies installed and one without (see identity.ts's importEid
+// shortcut), so joining a deps-present trace against deps-absent facts would
+// manufacture mismatches.
+const FACTS = process.env.ATLAS_FACTS ?? path.resolve(__dirname, "facts.json");
+const facts: any[] = JSON.parse(fs.readFileSync(FACTS, "utf-8"));
 const declType = new Map<string, string>(facts.filter((f) => f.kind === "declaration").map((f) => [f.entityId, f.entityType]));
 // Static calls are unique on (file, line, calleeName), so the site is a join key.
 const staticAt = new Map<string, string | null>();
@@ -102,7 +125,7 @@ function index(project: Project) {
   for (const sf of project.getSourceFiles()) {
     const fp = sf.getFilePath();
     if (!fp.startsWith(SRC + "/") || fp.includes("/tests/") || fp.includes(".test.") || fp.endsWith(".d.ts")) continue;
-    const rel = path.relative(SRC, fp), csf = sf.compilerNode, moduleId = mid(fp);
+    const rel = relOf(fp), csf = sf.compilerNode, moduleId = mid(fp);
     for (const k of FN_KINDS) for (const n of sf.getDescendantsOfKind(k) as any[]) {
       if (!n.getBody?.()) continue; // overload signature, abstract or ambient
       fnK.set(keyOf(rel, n.compilerNode, csf), fns.length);
@@ -116,7 +139,7 @@ function index(project: Project) {
       const name: string | null = Node.isIdentifier(expr) || Node.isPropertyAccessExpression(expr) ? expr.getText() : null;
       const { line, character } = csf.getLineAndCharacterOfPosition(call.getStart());
       let staticId = name === null ? null : staticAt.get(`${rel}:${line + 1}:${isNew ? "new " : ""}${name}`) ?? null;
-      if (rel === WORKLOAD && name !== null) {
+      if (rel === WORKLOAD_REL && name !== null) {
         // Not in facts.json, so resolve its sites here. The id still comes from identity.ts.
         const nameNode = Node.isPropertyAccessExpression(expr) ? expr.getNameNode() : expr;
         const d = nameNode.getDefinitions()[0]?.getDeclarationNode();
@@ -134,7 +157,7 @@ function index(project: Project) {
 
 // ── 2. rewrite ─────────────────────────────────────────────────────────────
 function rewrite(sf: any): string {
-  const csf: ts.SourceFile = sf.compilerNode, rel = path.relative(SRC, sf.getFilePath());
+  const csf: ts.SourceFile = sf.compilerNode, rel = relOf(sf.getFilePath());
   const tx: ts.TransformerFactory<ts.SourceFile> = (ctx) => {
     const f = ctx.factory;
     const A = (m: string, args: ts.Expression[]) =>
@@ -217,24 +240,33 @@ const run = <T>(site: number, go: (rec: Rec) => T): T => {
 
 // ── main ───────────────────────────────────────────────────────────────────
 (async () => {
-  setRoot(SRC);
-  const project = new Project({ tsConfigFilePath: path.join(PKG, "tsconfig.json") });
+  setRoot(ROOT);
+  const project = new Project({ tsConfigFilePath: TSCONFIG });
   project.createSourceFile(path.join(SRC, WORKLOAD), WORKLOAD_SRC); // in memory; the corpus checkout is not written to
   index(project);
 
   fs.rmSync(WORK, { recursive: true, force: true });
-  const dst = path.join(WORK, "packages/zod");
+  const dst = path.join(WORK, path.relative(CORPUS, PKG));
   fs.mkdirSync(dst, { recursive: true });
-  fs.copyFileSync(path.join(PKG, "package.json"), path.join(dst, "package.json")); // keeps the module type
+  // Keeps the module type. An Nx-style library has no package.json of its own,
+  // and then there is no module type to preserve.
+  if (fs.existsSync(path.join(PKG, "package.json")))
+    fs.copyFileSync(path.join(PKG, "package.json"), path.join(dst, "package.json"));
+  // A corpus whose runtime imports third-party packages needs them resolvable
+  // from the rewritten copy. A symlink is enough and is what rmSync above
+  // removes — verified: it unlinks the link and does not descend into the
+  // target, which for an installed corpus is over a gigabyte.
+  const nm = path.join(CORPUS, "node_modules");
+  if (fs.existsSync(nm)) fs.symlinkSync(nm, path.join(WORK, "node_modules"));
   for (const sf of project.getSourceFiles()) {
     const fp = sf.getFilePath();
     if (!fp.startsWith(SRC + "/") || fp.endsWith(".d.ts")) continue;
-    const to = path.join(dst, "src", path.relative(SRC, fp));
+    const to = path.join(dst, path.relative(PKG, SRC), path.relative(SRC, fp));
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, fp.includes("/tests/") || fp.includes(".test.") ? sf.getFullText() : rewrite(sf));
   }
 
-  const { workload } = await import(path.join(dst, "src", WORKLOAD));
+  const { workload } = await import(path.join(dst, path.relative(PKG, SRC), WORKLOAD));
   await workload(ITERS);
 
   const out: any[] = [];
@@ -259,18 +291,18 @@ const run = <T>(site: number, go: (rec: Rec) => T): T => {
   const pct = (a: number, b: number) => `${a} of ${b} (${b ? ((100 * a) / b).toFixed(1) : "-"}%)`;
   const by = (via: string) => out.filter((e) => e.via === via);
   const total = (xs: any[]) => xs.reduce((n, e) => n + e.count, 0);
-  const isWorkload = (id: string) => id.startsWith(`ts:${WORKLOAD}:`) || id === `module:${WORKLOAD}`;
+  const isWorkload = (id: string) => id.startsWith(`ts:${WORKLOAD_REL}:`) || id === `module:${WORKLOAD_REL}`;
   console.log(`rewrote ${sites.length} call sites and ${fns.length} function bodies; left as written: ${JSON.stringify(skipped)}`);
   console.log(`workload: ${ITERS} iterations, ${total(out)} function entries, ${out.length} distinct edges -> ${OUT}`);
   for (const v of ["direct", "lookup", "native", "implicit"]) console.log(`  ${v.padEnd(8)} ${String(by(v).length).padStart(5)} edges, ${total(by(v))} entries`);
-  const corpus = out.filter((e) => e.file !== WORKLOAD && !isWorkload(e.calleeId) && e.callerId !== "unknown");
-  console.log(`corpus edges with both ends declared in facts.json: ${pct(corpus.filter((e) => declType.has(e.calleeId) && declType.has(e.callerId) && declType.has(e.callerFn ?? e.callerId)).length, corpus.length)}`);
+  const corpus = out.filter((e) => e.file !== WORKLOAD_REL && !isWorkload(e.calleeId) && e.callerId !== "unknown");
+  console.log(`corpus edges with both ends declared in ${path.basename(FACTS)}: ${pct(corpus.filter((e) => declType.has(e.calleeId) && declType.has(e.callerId) && declType.has(e.callerFn ?? e.callerId)).length, corpus.length)}`);
   const staticSites = facts.filter((f) => f.kind === "calls" || f.kind === "instantiates").length;
-  const ranAt = new Set(out.filter((e) => e.file && e.file !== WORKLOAD && e.calleeName !== null).map((e) => `${e.file}:${e.line}:${e.isNew ? "new " : ""}${e.calleeName}`));
+  const ranAt = new Set(out.filter((e) => e.file && e.file !== WORKLOAD_REL && e.calleeName !== null).map((e) => `${e.file}:${e.line}:${e.isNew ? "new " : ""}${e.calleeName}`));
   console.log(`static call and instantiation sites the workload reached: ${pct([...ranAt].filter((k) => staticAt.has(k)).length, staticSites)}`);
 
   // What the site's static fact said, against what ran there.
-  const direct = by("direct").filter((e) => e.file !== WORKLOAD);
+  const direct = by("direct").filter((e) => e.file !== WORKLOAD_REL);
   const cmp: Record<string, number> = Object.create(null);
   const filled = new Map<string, Set<string>>();
   for (const e of direct) {
@@ -292,7 +324,13 @@ const run = <T>(site: number, go: (rec: Rec) => T): T => {
   for (const e of out) { const from = e.callerFn ?? e.callerId; (next.get(from) ?? next.set(from, new Set()).get(from)!).add(e.calleeId); }
   const reach = (seeds: string[]) => { const seen = new Set(seeds), st = [...seeds]; while (st.length) for (const n of next.get(st.pop()!) ?? []) if (!seen.has(n)) (seen.add(n), st.push(n)); return seen; };
   const short = (id: string) => id.replace(/^ts:/, "");
-  for (const pub of ["ts:v4/classic/schemas.ts:ZodType.parse", "ts:v4/classic/schemas.ts:ZodType.safeParse", "ts:v4/classic/schemas.ts:ZodType.parseAsync"]) {
+  // The lazily installed members Q5 asks about. Zod's by default; another
+  // corpus names its own, and one that declares none of them prints nothing
+  // here rather than a column of zeroes for a question it was never asked.
+  const PUBLIC = (process.env.TRACE_PUBLIC
+    ?? "ts:v4/classic/schemas.ts:ZodType.parse,ts:v4/classic/schemas.ts:ZodType.safeParse,ts:v4/classic/schemas.ts:ZodType.parseAsync")
+    .split(",").filter((id) => declType.has(id));
+  for (const pub of PUBLIC) {
     const at = out.filter((e) => e.staticCalleeId === pub);
     const ids = (via: string) => [...new Set(at.filter((e) => e.via === via).map((e) => e.calleeId))];
     const impls = ids("direct");

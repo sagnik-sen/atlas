@@ -17,6 +17,75 @@ fresh clone does not reproduce the corpus either.
 A second corpus was added on 2026-11-16: **ghostfolio/ghostfolio at commit
 `fda19b6`**. Its figures appear only in that update and are labelled.
 
+## Update (2026-12-12b): the tracer generalises; the edges worth tracing need a database
+
+`trace-exact.ts` had only ever run on Zod, and its driver knew it: the corpus
+layout `packages/zod`, an inlined workload importing `./v4/classic/external.js`,
+and the id root fixed to the rewritten source root. The rewriter, the index and
+the `__A` runtime were already corpus-independent. Only the driver was
+parameterised — `TRACE_PKG`, `TRACE_SRC`, `TRACE_TSCONFIG`, `TRACE_ROOT`,
+`TRACE_WORKLOAD`, `TRACE_PUBLIC` and `ATLAS_FACTS`, all defaulting to Zod's
+values. Zod's `facts.runtime.exact.json` is byte-identical afterwards, which is
+what makes the refactor safe to believe.
+
+**Where a trace can add information was measured first, rather than guessed.**
+A trace only tells you something static analysis could not where a resolved
+edge lands on a target with no body — an interface method, an injected
+dependency, a parameter. In the deps-present fact base that is **99 of 7,302
+resolved call edges, 1.4%**, and they cluster in `apps/api`:
+`data-provider.service.ts` 13, `accounts.controller.ts` 9,
+`portfolio.controller.ts` 8, `mcp.controller.ts` 8. Across all of `libs/`,
+which is the part of this corpus that runs without a database, it is **0 of
+644**.
+
+That is the finding, and it is a sharper statement than "the API is hard to
+run": on this corpus the ambiguity static analysis cannot resolve comes from
+NestJS dependency injection, not from the language. Every edge where runtime
+evidence would help is behind a container that needs PostgreSQL and a generated
+Prisma client. Zod's ambiguity was lazy property installation, which a plain
+function call reaches; Ghostfolio's is constructor injection, which nothing
+reaches without booting the app.
+
+**What was traced, then, is the claim that was still open: that the rewriter
+works on a corpus it was not written for.** The workload drives pure functions
+in `libs/common` — `helper.ts` and `calculation-helper.ts`, chosen because
+`helper.ts` holds 28 of the 47 call edges with both ends inside that library.
+
+| | Zod | Ghostfolio |
+|---|---|---|
+| call sites rewritten | 5,950 | 704 |
+| function bodies rewritten | 2,335 | 181 |
+| left as written | 21 optional chains, 6 `super()` | 8 optional chains, 1 `import()` |
+| distinct edges | 534 | 34 |
+| corpus edges with both ends declared | 488 of 488 | 10 of 10 |
+| static sites reached | 7.2% | 0.1% (10 of 8,116) |
+| byte-identical across runs | yes | yes |
+
+The identity layer named every entity the trace landed on, on a corpus it had
+never seen: 10 of 10. The two direct edges at corpus call sites both resolve to
+the same entity the static fact already named — no dead ends disambiguated,
+exactly as the 0-of-644 measurement predicted. Reporting that as a
+disappointment would be backwards: the prediction held.
+
+0.1% site coverage is not a defect either. It is one library of a 568-file
+corpus, and the trace is evidence for what ran, never for what cannot.
+
+**Reproducing it.** `fixtures/ghostfolio/run.sh` takes the corpus path and a
+deps-present facts path; `fixtures/ghostfolio/workload.ts` is the workload. It
+is not in CI, deliberately: it needs the 1.3 GB install. Two steps that
+`npm ci --ignore-scripts` does not give you are `npx prisma generate` and two
+symlinks under `node_modules/@ghostfolio` standing in for the Nx `paths`
+aliases, which the rewritten copy cannot see because it is imported by a tsx
+process using the prototype's tsconfig rather than the corpus's. The facts must
+come from the same tree in the same install state: external ids differ between
+deps-present and deps-absent runs, so joining across them would manufacture
+mismatches. Determinism was checked by running twice and diffing, and the
+runner reproduces the same edge set.
+
+**Still not done:** any trace of the 99 edges that would benefit. That needs
+the NestJS container, PostgreSQL and a seeded database, and is a larger job
+than this one — not a missing step in it.
+
 ## Update (2026-12-12): the last Ghostfolio collision was the check, not the scheme
 
 Yesterday's update left one id naming two symbols with dependencies installed,
