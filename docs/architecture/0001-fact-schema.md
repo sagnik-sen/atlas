@@ -398,26 +398,38 @@ Per-occurrence references grow the fact base ~52%.
   as a diagnostic instead (`questions.ts` Q6). No oracle for edge correctness
   exists.
 
-  **Computed on every run since 2026-12-13, and the published ratio above was
-  mixed.** The body test now runs inside the extractor, where the AST is, and
-  prints `Edge targets that cannot execute`. It reproduces the branch
-  measurement: **652 of 4,154 in-repo transfers, 15.7%**, against 653 of 4,113
-  (15.9%) before. The buckets reproduce too — signature 280 against 279,
-  value-bound plus factory-const 254 against 254, higher-order 118 against 120.
+  **Computed on every run since 2026-12-13.** The body test now runs inside
+  the extractor, where the AST is, and prints `Edge targets that cannot
+  execute`. It reproduces the branch measurement: **652 of 4,154 in-repo
+  transfers, 15.7%**, against 653 of 4,113 (15.9%) before. The buckets
+  reproduce too — signature 280 against 279, value-bound plus factory-const 254
+  against 254, higher-order 118 against 120.
 
-  The `11.4% of 5,707 resolved edges` figure should not be used: its numerator
-  excludes externals and heritage while its denominator includes both. The
-  defensible ratio is the in-repo one, over edges that mean control transfers
-  somewhere — `calls` and `instantiates` only. `extends` is excluded because
-  terminating at an interface is what it is *for*, and externals because a
-  `.d.ts` declaration has no body by construction, so the test cannot tell a
-  real function in a dependency from a type-only one.
+  **652 is the low end of the range above, not a replacement for it.** The
+  extractor treats one executable declaration under an id as enough, which
+  decides every `function` + `type-method` merge in favour of executable. That
+  is precisely the 395 edges this document says the facts cannot settle, so the
+  range is now 652 to 1,047 and the implementation reports its floor.
+
+  Quote the in-repo ratio rather than `11.4% of 5,707 resolved edges`. That
+  denominator was calls and instantiations only — heritage joined the closure
+  metric later, which is why the figure today is 6,414 of 6,553 rather than of
+  5,886 — but it counted **1,593 external targets** the numerator excluded. An
+  external `.d.ts` declaration has no body by construction, so the test cannot
+  tell a real dependency function from a type-only one, and it belongs in
+  neither half. Heritage is excluded here too: terminating at an interface is
+  what `extends` is *for*.
 
   Q6 stays the loose bound, because `facts.json` carries no body information
-  and a lens over it cannot do better. Its 946 overstates by 294, and **249 of
-  those come from one id**: `ts:v4/core/core.ts:$constructor` is declared as
-  both a `function` and an `interface`, so every call to it counts as dead
-  under an entityType blacklist. It has a body and it runs.
+  and a lens over it cannot do better. The two differ in population as well as
+  in precision — Q6 counts calls, the extractor counts calls and
+  instantiations — so the gap is not a subtraction. Per edge: **644 of Q6's 946
+  land on two ids**, both `$constructor` declaration merges in
+  `v4/core/core.ts`, and both have a body and run. `$constructor.init` is 395
+  of them, declared `function` + `type-method`; `$constructor` is 249, declared
+  `function` + `interface`. Two declarations in one file produce 68% of what an
+  entityType blacklist gets wrong, which is the argument for keeping the
+  precise test where the AST is rather than adding a flag to the fact base.
 - **Incrementality.** thesis §4.2 claims it "falls out naturally". There is no
   incremental run, and the fact that any schema change invalidates every cached
   fact base suggests it will not fall out of anything by itself.

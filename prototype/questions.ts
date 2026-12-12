@@ -198,10 +198,13 @@ h1(6, "Which call edges look trustworthy but lead nowhere?");
   // (`"~standard": (self) => ...`) counts as non-executable, and it includes
   // targets outside the analysed scope, which may well execute. It stays loose
   // on purpose — facts.json records no body information, so no lens over it can
-  // do better, and the honest figure comes from the extractor, which has the
-  // AST: `Edge targets that cannot execute`, 652 of 4,154 in-repo transfers.
-  // The gap here is 294, of which 249 are calls to one id declared as both a
-  // `function` and an `interface`. See ADR-0001 "Correctness beyond closure".
+  // do better. The precise test lives in the extractor, which has the AST:
+  // `Edge targets that cannot execute`, 652 of 4,154 in-repo transfers, and
+  // that is the FLOOR of a 652-to-1,047 range, not a point. The count here is
+  // not comparable by subtraction (this counts calls; that counts calls and
+  // instantiations), but per edge 644 of the 946 below land on two ids, both
+  // `$constructor` merges in v4/core/core.ts, which have bodies and run. See
+  // ADR-0001 "Correctness beyond closure".
   const NO_BODY = new Set(["parameter", "binding", "type-method", "type-property", "type", "interface", "module"]);
   const bad = calls.filter((c) => {
     const d = c.calleeId && declById.get(c.calleeId);

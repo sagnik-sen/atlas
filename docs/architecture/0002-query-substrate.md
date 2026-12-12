@@ -97,7 +97,12 @@ reaches(X, Z) :- reaches(X, Y), reaches(Y, Z).
 blast_radius(Seed, Caller) :- reaches(Caller, Seed).
 
 % Q4: an import with no evidence behind the barrel it was written against.
-behind(B, B)  :- reexport(B, _).
+% The reflexive case is every module, not only barrels: a module is behind
+% itself, so a non-barrel import is satisfied by evidence in the module it
+% names. Restricting it to `reexport(B, _)` derives nothing for a leaf module
+% and flags almost every value import — which is the version of this heuristic
+% that reported 345 of 345.
+behind(M, M)  :- module(M).
 behind(B, S2) :- reexport(B, S1), behind(S1, S2).
 evidence(File, Mod) :- calls(C, T),        in_module(C, File), in_module(T, Mod).
 evidence(File, Mod) :- instantiates(C, T), in_module(C, File), in_module(T, Mod).
@@ -106,6 +111,10 @@ dead_import(File, B) :- import(File, B), value_import(File, B),
                         not some_evidence(File, B).
 some_evidence(File, B) :- behind(B, M), evidence(File, M).
 ```
+
+Both rules omit filters the implementation carries and this ADR is not arguing
+about: the external and type-only import exclusions, and the barrel's own
+pass-through pair. They are conjuncts, not a change of shape.
 
 `dead_import` depends on `not some_evidence`, which depends on the recursive
 `behind`. The negation is stratified — `some_evidence` is fully derived before
@@ -132,7 +141,7 @@ Any one of these, measured and recorded:
 | Alternative | Pros | Cons | Why rejected |
 |---|---|---|---|
 | **Soufflé now** | Mature, compiles to parallel C++, the standard choice in program analysis; stratified negation by construction | Batch only, no incrementality; a C++ toolchain in the build; facts must be exported to TSV and results read back, so the 34 ms parse becomes two serialisation hops | No performance problem to solve, and it would add a compile step to a prototype whose whole value is being cheap to re-run |
-| **DDlog now** | Incremental by construction, which is the property thesis §4.2 claims falls out naturally | The code lives under `vmware-archive`, last pushed July 2023, and the project's own statement is that it is in maintenance mode while its authors work on a successor | Building the substrate on an unmaintained engine is a worse position than hand-written TypeScript |
+| **DDlog now** | Incremental by construction, which is the property thesis §4.2 claims falls out naturally | The code lives under the `vmware-archive` organisation, and the project's own statement is that it is in maintenance mode while its authors work on a successor. A third-party index put its last push at July 2023; the GitHub archive flag was not confirmed directly, so treat the date as indicative | Building the substrate on an engine whose own authors have moved on is a worse position than hand-written TypeScript |
 | **An embedded JS Datalog** (`datascript`-style, or a few hundred lines of semi-naive evaluation) | No new toolchain; keeps the fact base in process; gives stratification and termination | Another engine to own and debug; nothing in the measurements needs it yet | Deferred, and it is the most likely answer when a trigger fires — the rules above are the specification it would evaluate |
 | **SQL over SQLite** | Ubiquitous, indexed, incremental enough for append; recursive CTEs exist | Recursive CTEs are awkward for mutual recursion and worse for negation over a closure; the schema is relational already, so this is a storage choice masquerading as a query choice | Not rejected as storage. Rejected as the *query model*: it answers Q1 and Q3 well and Q4 badly |
 | **Keep hand-written TypeScript with no specification** | Zero work | The Q4 history is what this produces: four successive heuristics, each attributing its residue to something real about static analysis, none of them correct | Rejected. This is the status quo and it is the thing that failed |

@@ -54,18 +54,35 @@ It reproduces the branch figure:
 | value-bound + factory-const | 254 | 254 |
 | higher-order (parameter) | 120 | 118 |
 
-**The 11.4% should not be quoted.** Its numerator excluded externals and
-heritage; its denominator included both. The in-repo ratio over `calls` and
-`instantiates` is the defensible one: `extends` terminating at an interface is
-what `extends` is for, and an external `.d.ts` declaration has no body by
-construction, so the test cannot tell a real dependency function from a
-type-only one.
+**652 is the floor of a range, not a point.** ADR-0001 put the true magnitude
+at 653 to 1,048, the band being 395 edges that end at an id merging a
+`function` with a `type-method`, where the facts cannot say whether TypeScript
+bound the call to the signature or the implementation. The extractor treats one
+executable declaration under an id as enough, which decides all 395 in favour
+of executable. So it reports the low end by construction, and the range stands.
 
-Q6's loose bound overstates by 294, and **249 of those are calls to a single
-id**. `ts:v4/core/core.ts:$constructor` is declared as both a `function` and an
-`interface` — the callable-interface merge — so an entityType blacklist marks
-every call to it dead. It has a body and it runs. One declaration merge
-accounts for 26% of the over-count, which is the argument for keeping the
+**The 11.4% should not be quoted**, but not for the reason first written here.
+Its denominator was calls and instantiations only — heritage joined the closure
+metric after that measurement, which is why today's figure is 6,414 of 6,553
+rather than of 5,886. What it did include is **1,593 external targets** that
+the numerator excluded: an external `.d.ts` declaration has no body by
+construction, so the body test cannot tell a real dependency function from a
+type-only one, and it belongs in neither half of the ratio. The in-repo
+figure is the one to use.
+
+Q6 and the extractor also count different populations — Q6 counts `calls`, the
+extractor counts `calls` and `instantiates` — so the gap between 946 and 652 is
+not a subtraction of like for like. Per edge, **644 of Q6's 946 land on two
+ids**, both declaration merges of `$constructor` in `v4/core/core.ts`:
+
+| id | Q6 edges | declared as |
+|---|---|---|
+| `ts:v4/core/core.ts:$constructor.init` | 395 | `function` + `type-method` |
+| `ts:v4/core/core.ts:$constructor` | 249 | `function` + `interface` |
+
+Both have a body and both run. Two declarations in one file produce 68% of
+what an entityType blacklist gets wrong — and the 395 is the same band as the
+range above, seen from the other side. That is the argument for keeping the
 precise test where the AST is rather than making the fact base carry a flag.
 
 `facts.json` is byte-identical: both changes are log-only or test-only.
