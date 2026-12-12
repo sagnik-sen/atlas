@@ -357,7 +357,11 @@ Per-occurrence references grow the fact base ~52%.
   shape to adopt if a lens needs it.
 - **Query substrate → ADR-0002.** thesis §7.3 calls Datalog the
   highest-reward decision in the project. This ADR deliberately does not decide
-  it: the fact base is defined independently of what queries it.
+  it: the fact base is defined independently of what queries it. Written
+  2026-12-13: [ADR-0002](0002-query-substrate.md) adopts Datalog as the
+  *specification* of the lens layer and defers the engine behind measured
+  triggers, on the grounds that the six existing queries run in 0.23 s and the
+  cost being paid is the correctness of hand-written traversal, not its speed.
 - **Cross-language identity.** The `ts:` prefix is a TypeScript scheme.
   decisions.md open tension #2 is untouched.
 - **Correctness beyond closure, and it is not marginal.** Closure proves

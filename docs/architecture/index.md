@@ -7,6 +7,7 @@ Architecture Decision Records (ADRs) document significant design decisions, the 
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-fact-schema.md) | The Fact Schema | Proposed |
+| [0002](0002-query-substrate.md) | The Query Substrate | Proposed |
 
 ## Template
 
