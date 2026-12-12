@@ -25,6 +25,12 @@ jobs:
       # negative one, so an over-broad rule would pass every other gate here.
       - name: External identity merges bundle duplicates and nothing else
         run: bash fixtures/external/check.sh
+      # Zod is extracted from the directory that gets rewritten, so the trace
+      # gate below never exercises an id root above the traced sources. The
+      # corpus that does needs a 1.3 GB install; this generates a four-file
+      # stand-in for it.
+      - name: The tracer joins when the id root is above the traced sources
+        run: bash fixtures/trace-root/check.sh
       # The corpus is gitignored; pin it to the commit every published figure was measured on.
       - name: Fetch Zod corpus
         run: |
